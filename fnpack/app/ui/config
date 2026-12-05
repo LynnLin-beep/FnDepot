@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "netmeter.main": {
+            "title": "流量哨兵",
+            "icon": "images/icon_{0}.png",
+            "type": "iframe",
+            "protocol": "http",
+            "port": "8899",
+            "url": "/",
+            "allUsers": true
+        }
+    }
+}

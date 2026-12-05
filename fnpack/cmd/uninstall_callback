@@ -1,0 +1,9 @@
+#!/bin/bash
+### 卸载完成：不主动删除历史流量数据，便于重装后继续查看
+set -u
+
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
+LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/netmeter-uninstall.log}"
+echo "$(date '+%Y-%m-%d %H:%M:%S') - 已卸载。历史数据保留在 ${VAR_DIR}，如需彻底清理请手动删除该目录。" \
+    >> "${LOG_FILE}" 2>/dev/null
+exit 0

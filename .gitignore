@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+
+# 本地运行数据
+netmeter-data/
+
+# 构建时生成的包内源码副本
+fnpack/app/server/netmeter/
+fnpack/app/server/README.md
+fnpack/app/server/LICENSE
+
+# 说明：netmeter/fpk/*.fpk 是 FnDepot 源的发布物，需要提交，不要忽略
+
+# 第三方二进制（构建时从官方下载，不随仓库分发）
+tools/fnpack

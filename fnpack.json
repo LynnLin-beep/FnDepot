@@ -1,0 +1,42 @@
+{
+  "schema_version": "2",
+  "source_info": {
+    "name": "流量哨兵 · NetMeter 应用源",
+    "author": "NetMeter",
+    "description": "NetMeter 流量哨兵的外部应用源（FnDepot V2）。"
+  },
+  "apps": {
+    "netmeter": {
+      "display_name": "流量哨兵",
+      "desc": "实时查看指定网卡与端口的上下行速率，区分公网/内网流量来源与去向，统计任意时间段的上下行流量及每日/每月汇总，并依据公网上行占比、总量、持续时长与并发连接等特征评估被运营商判定为 PCDN 的风险。纯本地运行，数据不出机器。",
+      "platform": [
+        "all"
+      ],
+      "maintainer": "NetMeter",
+      "distributor": "NetMeter",
+      "run_as": "package",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "8899",
+      "categories": [
+        "系统工具"
+      ],
+      "icon_url": "./netmeter/ICON_256.PNG",
+      "readme_url": "./netmeter/README.md",
+      "releases": {
+        "1.2.1": {
+          "changelog": "项目结构整理为 FnDepot V2 外部源布局；功能与 1.2.0 相同。",
+          "updated_at": "2026-12-05T15:50:43+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.2.1.fpk",
+              "sha256": "f09f7bc124713067e6b78a10eb11f09657e8adba5bd2b0b13d7233b981dd908c",
+              "size": 135932
+            }
+          }
+        }
+      }
+    }
+  }
+}

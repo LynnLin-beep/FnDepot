@@ -1,0 +1,243 @@
+import json
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+
+from netmeter.config import Config  # noqa: E402
+from netmeter.store import Store  # noqa: E402
+from netmeter.web import make_server  # noqa: E402
+from tests.helpers import StubSampler, seed_minutes  # noqa: E402
+
+
+class WebApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.cfg = Config(Path(cls.tmp.name))
+        cls.store = Store(Path(cls.tmp.name) / "netmeter.db")
+        cls.seed_start, cls.seed_end = seed_minutes(cls.store, minutes=180)
+        cls.sampler = StubSampler(cls.store)
+        cls.httpd, cls.app = make_server(cls.cfg, cls.store, cls.sampler, "127.0.0.1", 0)
+        cls.port = cls.httpd.server_address[1]
+        cls.thread = threading.Thread(target=cls.httpd.serve_forever, kwargs={"poll_interval": 0.05})
+        cls.thread.daemon = True
+        cls.thread.start()
+        cls.base = "http://127.0.0.1:%d" % cls.port
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.thread.join(timeout=3)
+        cls.store.close()
+        cls.tmp.cleanup()
+
+    def get(self, path, raw=False):
+        with urllib.request.urlopen(self.base + path, timeout=10) as resp:
+            data = resp.read()
+            if raw:
+                return resp.status, data, dict(resp.headers)
+            return json.loads(data.decode("utf-8"))
+
+    def post(self, path, payload):
+        req = urllib.request.Request(
+            self.base + path,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status, json.loads(resp.read().decode("utf-8"))
+
+    def test_health(self):
+        data = self.get("/api/health")
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["version"], "1.2.1")
+
+    def test_status(self):
+        data = self.get("/api/status")
+        self.assertEqual(data["app"], "netmeter")
+        self.assertEqual(data["iface"], "eth0")
+        self.assertTrue(data["collecting"])
+        names = [i["name"] for i in data["interfaces"]]
+        self.assertIn("eth0", names)
+        eth0 = [i for i in data["interfaces"] if i["name"] == "eth0"][0]
+        self.assertEqual(eth0["rx_bps"], 1250000.0)
+        self.assertIn("db", data)
+        self.assertTrue(data["class_available"])
+
+    def test_live(self):
+        data = self.get("/api/live?iface=eth0")
+        self.assertEqual(data["iface"], "eth0")
+        self.assertEqual(len(data["series"]), 10)
+        self.assertGreater(data["today"]["tx_bytes"], 0)
+        self.assertGreaterEqual(data["conns"], 0)
+        self.assertEqual(data["risk"]["level"], "watch")
+        self.assertEqual(data["ports"][0]["port"], 51413)
+        self.assertTrue(data["class"]["available"])
+        self.assertEqual(data["class"]["rx_wan_bps"], 900000.0)
+        self.assertGreater(data["today"]["tx_wan_bytes"], 0)
+        self.assertGreater(data["today"]["tx_unclassified_bytes"], -1)
+
+    def test_range(self):
+        data = self.get("/api/range?iface=eth0&start=%d&end=%d" % (self.seed_start, self.seed_end))
+        self.assertEqual(data["totals"]["tx_bytes"], 180 * 10 * 1024 * 1024)
+        self.assertEqual(data["totals"]["rx_bytes"], 180 * 40 * 1024 * 1024)
+        self.assertTrue(data["series"])
+        self.assertIn("ports", data)
+        totals = data["totals"]
+        self.assertEqual(
+            totals["tx_wan_bytes"] + totals["tx_lan_bytes"] + totals["tx_unclassified_bytes"],
+            totals["tx_bytes"],
+        )
+        self.assertGreater(totals["tx_wan_bytes"], 0)
+        point = data["series"][0]
+        self.assertIn("tx_wan_bytes", point)
+
+    def test_range_invalid(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/api/range?iface=eth0&start=200&end=100")
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_port_range_lookup(self):
+        now = int(time.time())
+        self.store.insert_ports(now, [
+            {"port": 51413, "tx_bytes": 6000, "rx_bytes": 600, "tx_lan_bytes": 1000,
+             "tx_wan_bytes": 5000, "rx_lan_bytes": 100, "rx_wan_bytes": 500,
+             "conns": 4, "peers": 9},
+        ])
+        data = self.get(
+            "/api/port_range?port=51413&start=%d&end=%d" % (now - 120, now + 120)
+        )
+        self.assertTrue(data["found"])
+        self.assertEqual(data["tx_bytes"], 6000)
+        self.assertIn("series", data)
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/api/port_range?port=70000&start=%d&end=%d" % (now - 120, now + 120))
+        self.assertEqual(ctx.exception.code, 400)
+
+    def test_daily_and_monthly(self):
+        daily = self.get("/api/daily?iface=eth0&days=7")
+        self.assertTrue(daily["rows"])
+        monthly = self.get("/api/monthly?iface=eth0&months=12")
+        self.assertTrue(monthly["rows"])
+        self.assertRegex(monthly["rows"][-1]["month"], r"^\d{4}-\d{2}$")
+
+    def test_risk(self):
+        data = self.get("/api/risk?iface=eth0")
+        self.assertEqual(data["score"], 42.0)
+        self.assertEqual(data["level_label"], "需要关注")
+        self.assertEqual(data["basis"]["mode"], "wan")
+        self.assertIn("history", data)
+        self.assertIn("events", data)
+        self.assertIn("disclaimer", data)
+        self.assertEqual(len(data["factors"]), 1)
+
+    def test_ports_and_port_series(self):
+        data = self.get("/api/ports?iface=eth0&window=3600")
+        self.assertEqual(data["window"], 3600)
+        self.assertIn("live", data)
+        series = self.get("/api/port_series?port=51413&hours=6")
+        self.assertEqual(series["port"], 51413)
+        self.assertIn("series", series)
+
+    def test_config_get_and_post(self):
+        data = self.get("/api/config")
+        self.assertIn("config", data)
+        self.assertEqual(data["config"]["sample_interval"], 5)
+
+        status, body = self.post("/api/config", {"sample_interval": 10, "ports_enabled": False})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["config"]["sample_interval"], 10)
+        self.assertFalse(body["config"]["ports_enabled"])
+        self.assertGreaterEqual(self.sampler.woken, 1)
+
+        # 恢复默认
+        self.post("/api/config", {"sample_interval": 5, "ports_enabled": True})
+
+    def test_config_validation(self):
+        for payload in (
+            {"sample_interval": 0},
+            {"sample_interval": 9999},
+            {"port": 70000},
+            {"risk": "bad"},
+            {"unknown": 1},
+        ):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                self.post("/api/config", payload)
+            self.assertIn(ctx.exception.code, (400, 422), payload)
+
+    def test_export_csv(self):
+        status, body, headers = self.get(
+            "/api/export.csv?iface=eth0&start=%d&end=%d&granularity=day" % (self.seed_start, self.seed_end),
+            raw=True,
+        )
+        self.assertEqual(status, 200)
+        text = body.decode("utf-8-sig")
+        self.assertIn("day,iface,download_bytes,upload_bytes", text)
+        self.assertIn("attachment", headers.get("Content-Disposition", ""))
+
+    def test_static(self):
+        status, body, headers = self.get("/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn("流量哨兵".encode("utf-8"), body)
+        self.assertIn(b"/static/app.js", body)
+        status, js, _ = self.get("/static/app.js", raw=True)
+        self.assertIn(b"NetMeter", js)
+        css_status, css, _ = self.get("/static/style.css", raw=True)
+        self.assertEqual(css_status, 200)
+        self.assertIn(b"--bg", css)
+
+    def test_static_traversal(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/static/../netmeter/web.py")
+        self.assertEqual(ctx.exception.code, 404)
+
+    def test_token_protection(self):
+        self.cfg.update({"token": "s3cret"})
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                self.get("/api/status")
+            self.assertEqual(ctx.exception.code, 401)
+            data = self.get("/api/status?token=s3cret")
+            self.assertEqual(data["app"], "netmeter")
+            # 页面带 token 访问后会下发 Cookie，后续 API 用 Cookie 鉴权
+            req = urllib.request.Request(self.base + "/?token=s3cret")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                cookie = resp.headers.get("Set-Cookie", "")
+                resp.read()
+            self.assertIn("netmeter_token=s3cret", cookie)
+            req = urllib.request.Request(
+                self.base + "/api/status",
+                headers={"Cookie": "netmeter_token=s3cret"},
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                self.assertEqual(json.loads(resp.read().decode("utf-8"))["app"], "netmeter")
+            # 错误的 Cookie 仍然拒绝
+            req = urllib.request.Request(
+                self.base + "/api/status",
+                headers={"Cookie": "netmeter_token=wrong"},
+            )
+            with self.assertRaises(urllib.error.HTTPError):
+                urllib.request.urlopen(req, timeout=10)
+            # 健康检查不需要令牌
+            self.assertTrue(self.get("/api/health")["ok"])
+        finally:
+            self.cfg.update({"token": ""})
+
+    def test_unknown_api(self):
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            self.get("/api/nope")
+        self.assertEqual(ctx.exception.code, 404)
+
+
+if __name__ == "__main__":
+    unittest.main()

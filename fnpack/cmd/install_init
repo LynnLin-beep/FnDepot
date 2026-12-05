@@ -1,0 +1,40 @@
+#!/bin/bash
+### 安装前检查：Python 版本、/proc 可读性
+set -u
+
+LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/netmeter-install.log}"
+PORT="${TRIM_SERVICE_PORT:-8899}"
+
+note() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') - $*" >> "${LOG_FILE}" 2>/dev/null
+}
+
+PY=""
+for candidate in "${NETMETER_PYTHON:-}" python3 /usr/bin/python3 /usr/local/bin/python3; do
+    [ -n "$candidate" ] || continue
+    if command -v "$candidate" >/dev/null 2>&1; then
+        PY="$candidate"
+        break
+    fi
+done
+
+if [ -z "$PY" ]; then
+    note "安装失败：未找到 python3。流量哨兵需要 fnOS 自带的 Python 3.8+。"
+    echo "未找到 python3，无法安装流量哨兵" >&2
+    exit 1
+fi
+
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' 2>/dev/null; then
+    note "安装失败：Python 版本过低（$("$PY" -V 2>&1)），需要 3.8+。"
+    echo "Python 版本过低，需要 3.8+" >&2
+    exit 1
+fi
+
+if [ ! -r "/proc/net/dev" ]; then
+    note "安装失败：/proc/net/dev 不可读。"
+    echo "/proc/net/dev 不可读" >&2
+    exit 1
+fi
+
+note "环境检查通过：$PY ($("$PY" -V 2>&1)), 端口 ${PORT}"
+exit 0

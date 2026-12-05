@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>流量哨兵 · NetMeter</title>
+<meta name="description" content="网卡与端口实时速率、区间流量统计、每日/每月汇总，以及 PCDN 封宽带风险自检。">
+<link rel="icon" href="/static/icon_64.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="backdrop" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="grid-lines"></span></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="40" height="40">
+        <defs>
+          <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/>
+          </linearGradient>
+        </defs>
+        <rect x="2" y="2" width="44" height="44" rx="13" fill="rgba(34,211,238,.08)" stroke="url(#lg)" stroke-width="1.4"/>
+        <path d="M11 30.5h5.2l3.6-11 4.4 18 3.8-13.4 2.6 6.4H37" fill="none" stroke="url(#lg)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="brand-text">
+      <h1>流量哨兵 <span class="brand-tag">NetMeter</span></h1>
+      <p>网卡 / 端口实时速率 · 区间流量 · PCDN 风险自检</p>
+    </div>
+  </div>
+  <div class="topbar-actions">
+    <div class="status-chip" id="serviceStatus"><i class="dot"></i><span>连接中…</span></div>
+    <label class="select-field" for="ifaceSelect"><span>网卡</span>
+      <select id="ifaceSelect"></select>
+    </label>
+    <button class="btn ghost icon-btn" id="btnRefresh" title="立即刷新" aria-label="立即刷新">
+      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="layout">
+  <section class="kpis" aria-label="实时概览">
+    <article class="kpi kpi-rx">
+      <header><span class="kpi-label">实时下载</span><span class="kpi-hint" id="rxHint">—</span></header>
+      <div class="kpi-value"><strong id="rxValue">0</strong><span class="unit" id="rxUnit">MB/s</span></div>
+      <div class="kpi-sub"><span id="rxMbps">0 Mbps</span><span id="rxPps">0 pps</span></div>
+      <canvas class="spark" id="rxSpark" height="34"></canvas>
+    </article>
+    <article class="kpi kpi-tx">
+      <header><span class="kpi-label">实时上传</span><span class="kpi-hint" id="txHint">—</span></header>
+      <div class="kpi-value"><strong id="txValue">0</strong><span class="unit" id="txUnit">MB/s</span></div>
+      <div class="kpi-sub"><span id="txMbps">0 Mbps</span><span id="txPps">0 pps</span></div>
+      <canvas class="spark" id="txSpark" height="34"></canvas>
+    </article>
+    <article class="kpi">
+      <header><span class="kpi-label">今日上行</span><span class="kpi-hint">00:00 起</span></header>
+      <div class="kpi-value"><strong id="todayTx">0</strong><span class="unit">GB</span></div>
+      <div class="kpi-sub"><span id="todayTxBytes">—</span><span id="todayTxRatio">—</span></div>
+      <div class="meter"><i id="todayTxMeter"></i></div>
+    </article>
+    <article class="kpi">
+      <header><span class="kpi-label">今日下行</span><span class="kpi-hint">00:00 起</span></header>
+      <div class="kpi-value"><strong id="todayRx">0</strong><span class="unit">GB</span></div>
+      <div class="kpi-sub"><span id="todayRxBytes">—</span><span id="todayPeakTx">—</span></div>
+      <div class="meter meter-rx"><i id="todayRxMeter"></i></div>
+    </article>
+  </section>
+
+  <section class="main-grid">
+    <article class="panel chart-card">
+      <header class="panel-head">
+        <div>
+          <h2>实时速率</h2>
+          <p id="liveMeta">等待采样数据…</p>
+        </div>
+        <div class="panel-tools">
+          <div class="segmented tiny" id="liveScope" role="group" aria-label="实时流量口径">
+            <button data-scope="all" class="active">全部</button>
+            <button data-scope="wan">公网</button>
+            <button data-scope="lan">内网</button>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch rx" id="liveSwatchRx"></i><span id="liveLegendRx">下载</span></span>
+            <span class="legend-item"><i class="swatch tx" id="liveSwatchTx"></i><span id="liveLegendTx">上传</span></span>
+          </div>
+        </div>
+      </header>
+      <div class="chart-wrap live-wrap">
+        <canvas id="liveChart"></canvas>
+        <div class="chart-empty" id="liveEmpty">正在采集数据…<small>首次采样后约 2 秒开始出图</small></div>
+      </div>
+      <footer class="chart-foot">
+        <span id="liveFootLeft">—</span>
+        <span id="liveFootRight">—</span>
+      </footer>
+    </article>
+
+    <article class="panel risk-card" id="riskCard">
+      <header class="panel-head">
+        <div><h2>PCDN 风险</h2><p id="riskMeta">优先按公网上行占比、总量、持续时长与并发连接估算；无法分类时回退网卡全量</p></div>
+        <span class="conf-pill" id="riskConfidence">—</span>
+      </header>
+      <div class="gauge-row">
+        <div class="gauge" id="riskGauge">
+          <svg viewBox="0 0 200 124" width="200" height="124" aria-hidden="true">
+            <path class="gauge-track" d="M18 108 A82 82 0 1 1 182 108" fill="none" stroke-width="16" stroke-linecap="round"/>
+            <path class="gauge-value" id="gaugeValue" d="M18 108 A82 82 0 1 1 182 108" fill="none" stroke-width="16" stroke-linecap="round" stroke-dasharray="0 999"/>
+          </svg>
+          <div class="gauge-center"><strong id="riskScore">—</strong><span>风险分 / 100</span></div>
+        </div>
+        <div class="risk-copy">
+          <span class="risk-level" id="riskLevel">等待数据</span>
+          <p id="riskSummary">采集一段时间后给出评估。</p>
+          <span class="prob" id="riskProbability">参考判定概率：—</span>
+        </div>
+      </div>
+      <ul class="risk-factors compact" id="riskTopFactors"></ul>
+      <button class="btn primary block" data-tab="risk">查看完整评估与建议</button>
+    </article>
+  </section>
+
+  <section class="panel flow-panel" aria-label="流量来源与去向">
+    <header class="panel-head">
+      <div><h2>流量来源与去向</h2><p id="flowMeta">基于 TCP 连接对端地址分类：内网 / 公网；无法归类的部分计入“未识别”。</p></div>
+      <span class="conf-pill" id="flowCoverage">—</span>
+    </header>
+    <div class="flow-grid">
+      <div class="flow-item">
+        <div class="flow-head"><span>下载来源</span><strong id="rxFlowTotal">—</strong></div>
+        <div class="stack" id="rxFlowBar" aria-hidden="true">
+          <i class="seg seg-wan"></i><i class="seg seg-lan"></i><i class="seg seg-unknown"></i>
+        </div>
+        <div class="flow-values" id="rxFlowValues">—</div>
+      </div>
+      <div class="flow-item">
+        <div class="flow-head"><span>上传去向</span><strong id="txFlowTotal">—</strong></div>
+        <div class="stack" id="txFlowBar" aria-hidden="true">
+          <i class="seg seg-wan"></i><i class="seg seg-lan"></i><i class="seg seg-unknown"></i>
+        </div>
+        <div class="flow-values" id="txFlowValues">—</div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="tabs" id="tabs" aria-label="功能切换">
+    <button class="tab active" data-tab="range">区间统计</button>
+    <button class="tab" data-tab="daily">日汇总</button>
+    <button class="tab" data-tab="monthly">月汇总</button>
+    <button class="tab" data-tab="ports">端口排行</button>
+    <button class="tab" data-tab="risk">风险评估</button>
+    <button class="tab" data-tab="settings">设置</button>
+  </nav>
+
+  <!-- ============================ 区间统计 ============================ -->
+  <section class="tab-panel active" id="tab-range">
+    <div class="toolbar">
+      <div class="segmented" id="rangePresets">
+        <button data-hours="1">1 小时</button>
+        <button data-hours="6">6 小时</button>
+        <button data-hours="24" class="active">24 小时</button>
+        <button data-hours="168">7 天</button>
+        <button data-hours="720">30 天</button>
+      </div>
+      <div class="custom-range">
+        <button class="date-btn" id="startBtn" type="button" aria-label="选择开始时间">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="startLabel">—</span>
+        </button>
+        <span class="arrow">→</span>
+        <button class="date-btn" id="endBtn" type="button" aria-label="选择结束时间">
+          <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 9.5h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span id="endLabel">—</span>
+        </button>
+        <button class="btn" id="applyRange">查询</button>
+      </div>
+      <a class="btn ghost" id="exportRange" href="#" download>导出 CSV</a>
+    </div>
+
+    <div class="stat-row" id="rangeStats">
+      <div class="stat"><span>上行总量</span><strong id="rangeTx">—</strong><small id="rangeTxSub">—</small><small id="rangeTxSplit">—</small></div>
+      <div class="stat"><span>下行总量</span><strong id="rangeRx">—</strong><small id="rangeRxSub">—</small><small id="rangeRxSplit">—</small></div>
+      <div class="stat"><span>上行占比</span><strong id="rangeRatio">—</strong><small id="rangeRatioSub">—</small><small id="rangeRatioSplit">—</small></div>
+      <div class="stat"><span>峰值上行</span><strong id="rangePeak">—</strong><small id="rangePeakSub">—</small></div>
+    </div>
+
+    <article class="panel">
+      <header class="panel-head">
+        <div><h2>流量曲线</h2><p id="rangeMeta">—</p></div>
+        <div class="panel-tools">
+          <div class="segmented tiny" id="rangeScope" role="group" aria-label="区间流量口径">
+            <button data-scope="all" class="active">全部</button>
+            <button data-scope="wan">公网</button>
+            <button data-scope="lan">内网</button>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="swatch rx" id="rangeSwatchRx"></i><span id="rangeLegendRx">下载</span></span>
+            <span class="legend-item"><i class="swatch tx" id="rangeSwatchTx"></i><span id="rangeLegendTx">上传</span></span>
+          </div>
+        </div>
+      </header>
+      <div class="chart-wrap"><canvas id="rangeChart"></canvas></div>
+      <div class="table-wrap compact-table">
+        <table class="data-table" id="rangeBuckets">
+          <thead><tr><th>时间段</th><th class="num">下载</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">上行占比</th><th class="num">峰值上行</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="panel">
+      <header class="panel-head">
+        <div><h2>区间端口 Top</h2><p>按区间内 TCP 上行字节排序（仅统计 established 连接）</p></div>
+        <div class="port-search">
+          <input id="portSearch" inputmode="numeric" placeholder="输入端口号查询" aria-label="端口号">
+          <button class="btn" id="portSearchBtn" type="button">查询</button>
+          <button class="btn ghost" id="portSearchClear" type="button" hidden>清除</button>
+        </div>
+      </header>
+      <div class="port-lookup" id="portLookup" hidden>
+        <div class="port-lookup-head">
+          <div><strong>端口 <span id="lookupPort">—</span></strong><small id="lookupMeta">—</small></div>
+          <button class="modal-x" id="lookupClose" type="button" aria-label="关闭端口详情">×</button>
+        </div>
+        <div class="lookup-grid">
+          <div><span>区间上传</span><strong id="lookupTx">—</strong><small id="lookupTxSplit">—</small></div>
+          <div><span>区间下载</span><strong id="lookupRx">—</strong><small id="lookupRxSplit">—</small></div>
+          <div><span>峰值上行</span><strong id="lookupPeak">—</strong></div>
+          <div><span>占 TCP 上行</span><strong id="lookupShare">—</strong></div>
+          <div><span>连接 / 对端</span><strong id="lookupConns">—</strong></div>
+          <div><span>活跃时长</span><strong id="lookupMinutes">—</strong></div>
+        </div>
+        <div class="lookup-chart"><canvas id="lookupChart"></canvas></div>
+        <p class="lookup-empty" id="lookupEmpty" hidden>该端口在所选区间内没有记录。</p>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table" id="rangePorts">
+          <thead><tr><th>端口</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">下载</th><th class="num">连接数</th><th class="num">对端数</th><th class="num">峰值上行</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============================ 日汇总 ============================ -->
+  <section class="tab-panel" id="tab-daily">
+    <div class="toolbar">
+      <div class="segmented" id="dailyPresets">
+        <button data-days="7">7 天</button>
+        <button data-days="30" class="active">30 天</button>
+        <button data-days="90">90 天</button>
+        <button data-days="365">365 天</button>
+      </div>
+      <a class="btn ghost" id="exportDaily" href="/api/export.csv?granularity=day" download>导出日汇总 CSV</a>
+    </div>
+    <div class="stat-row" id="dailyStats">
+      <div class="stat"><span>合计上行</span><strong id="dailyTxTotal">—</strong><small id="dailyTxAvg">—</small></div>
+      <div class="stat"><span>合计下行</span><strong id="dailyRxTotal">—</strong><small id="dailyRxAvg">—</small></div>
+      <div class="stat"><span>上行最高日</span><strong id="dailyMax">—</strong><small id="dailyMaxDay">—</small></div>
+      <div class="stat"><span>超阈值天数</span><strong id="dailyOver">—</strong><small>日上行 &gt; 50 GB</small></div>
+    </div>
+    <article class="panel">
+      <header class="panel-head">
+        <div><h2>每日流量</h2><p>柱状：上传 / 下载，按自然日（本地时区）</p></div>
+        <div class="segmented tiny" id="dailyScope" role="group" aria-label="每日流量口径">
+          <button data-scope="all" class="active">全部</button>
+          <button data-scope="wan">公网</button>
+          <button data-scope="lan">内网</button>
+        </div>
+      </header>
+      <div class="chart-wrap tall"><canvas id="dailyChart"></canvas></div>
+    </article>
+    <article class="panel">
+      <header class="panel-head"><div><h2>每日明细</h2><p>夜间上行 = 0:00–5:59 的上行量</p></div></header>
+      <div class="table-wrap">
+        <table class="data-table" id="dailyTable">
+          <thead><tr><th>日期</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">下载</th><th class="num">上行占比</th><th class="num">夜间上行</th><th class="num">峰值上行</th><th class="num">活跃时长</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============================ 月汇总 ============================ -->
+  <section class="tab-panel" id="tab-monthly">
+    <div class="toolbar">
+      <div class="segmented" id="monthlyPresets">
+        <button data-months="3">3 个月</button>
+        <button data-months="6">6 个月</button>
+        <button data-months="12" class="active">12 个月</button>
+      </div>
+      <a class="btn ghost" id="exportMonthly" href="/api/export.csv?granularity=month" download>导出月汇总 CSV</a>
+    </div>
+    <div class="stat-row" id="monthlyStats">
+      <div class="stat"><span>本年上行</span><strong id="yearTx">—</strong><small id="yearTxSub">—</small></div>
+      <div class="stat"><span>本年下行</span><strong id="yearRx">—</strong><small id="yearRxSub">—</small></div>
+      <div class="stat"><span>月均上行</span><strong id="monthAverage">—</strong><small>按有数据月份计算</small></div>
+      <div class="stat"><span>上行最高月</span><strong id="monthMax">—</strong><small id="monthMaxName">—</small></div>
+    </div>
+    <article class="panel">
+      <header class="panel-head">
+        <div><h2>每月流量</h2><p>按自然月（本地时区），含当月截至目前的累计</p></div>
+        <div class="segmented tiny" id="monthlyScope" role="group" aria-label="每月流量口径">
+          <button data-scope="all" class="active">全部</button>
+          <button data-scope="wan">公网</button>
+          <button data-scope="lan">内网</button>
+        </div>
+      </header>
+      <div class="chart-wrap tall"><canvas id="monthlyChart"></canvas></div>
+    </article>
+    <article class="panel">
+      <header class="panel-head"><div><h2>每月明细</h2></div></header>
+      <div class="table-wrap">
+        <table class="data-table" id="monthlyTable">
+          <thead><tr><th>月份</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">下载</th><th class="num">上行占比</th><th class="num">峰值上行</th><th class="num">活跃天数</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============================ 端口排行 ============================ -->
+  <section class="tab-panel" id="tab-ports">
+    <div class="toolbar">
+      <p class="toolbar-note" id="portsNote">端口级速率基于 ss 的 tcp_info 两次读数差值，仅统计 TCP established 连接。</p>
+      <button class="btn ghost" id="refreshPorts">刷新</button>
+    </div>
+    <div class="split">
+      <article class="panel">
+        <header class="panel-head"><div><h2>实时端口</h2><p id="portsLiveMeta">—</p></div></header>
+        <div class="table-wrap">
+          <table class="data-table" id="portsLive">
+            <thead><tr><th>端口</th><th class="num">当前上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">当前下载</th><th class="num">连接数</th><th class="num">对端数</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+      <article class="panel">
+        <header class="panel-head"><div><h2>近 1 小时端口累计</h2><p>按 TCP 上行字节排序</p></div></header>
+        <div class="table-wrap">
+          <table class="data-table" id="portsRange">
+            <thead><tr><th>端口</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">下载</th><th class="num">峰值上行</th><th class="num">连接数</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </article>
+    </div>
+    <article class="panel" id="portDetail" hidden>
+      <header class="panel-head">
+        <div><h2>端口 <span id="portDetailTitle">—</span> 趋势</h2><p id="portDetailMeta">最近 6 小时</p></div>
+        <div class="panel-tools">
+          <div class="segmented tiny" id="portScope" role="group" aria-label="端口流量口径">
+            <button data-scope="all" class="active">全部</button>
+            <button data-scope="wan">公网</button>
+            <button data-scope="lan">内网</button>
+          </div>
+          <button class="btn ghost" id="closePortDetail">关闭</button>
+        </div>
+      </header>
+      <div class="chart-wrap"><canvas id="portChart"></canvas></div>
+    </article>
+  </section>
+
+  <!-- ============================ 风险评估 ============================ -->
+  <section class="tab-panel" id="tab-risk">
+    <div class="risk-hero">
+      <div class="gauge big" id="riskGaugeBig">
+        <svg viewBox="0 0 200 124" width="260" height="161" aria-hidden="true">
+          <path class="gauge-track" d="M18 108 A82 82 0 1 1 182 108" fill="none" stroke-width="15" stroke-linecap="round"/>
+          <path class="gauge-value" id="gaugeValueBig" d="M18 108 A82 82 0 1 1 182 108" fill="none" stroke-width="15" stroke-linecap="round" stroke-dasharray="0 999"/>
+        </svg>
+        <div class="gauge-center"><strong id="riskScoreBig">—</strong><span>风险分</span></div>
+      </div>
+      <div class="risk-hero-copy">
+        <div class="hero-title"><span class="risk-level lg" id="riskLevelBig">等待数据</span><span class="conf-pill" id="riskConfidenceBig">—</span></div>
+        <p class="risk-summary" id="riskSummaryBig">—</p>
+        <p class="risk-prob" id="riskProbabilityBig">参考判定概率：—</p>
+        <p class="basis-note" id="riskBasis">—</p>
+        <p class="risk-disclaimer" id="riskDisclaimer"></p>
+      </div>
+    </div>
+
+    <div class="stat-row metrics" id="riskMetrics">
+      <div class="stat"><span>上行占比（近 7 天）</span><strong id="mRatio">—</strong></div>
+      <div class="stat"><span>日上行（评估值）</span><strong id="mDaily">—</strong></div>
+      <div class="stat"><span>月上行（评估值）</span><strong id="mMonth">—</strong></div>
+      <div class="stat"><span>持续高上行时间占比</span><strong id="mSustained">—</strong></div>
+      <div class="stat"><span>并发连接 P95</span><strong id="mConns">—</strong></div>
+      <div class="stat"><span>对端 IP P95</span><strong id="mPeers">—</strong></div>
+      <div class="stat"><span>夜间上行占比</span><strong id="mNight">—</strong></div>
+      <div class="stat"><span>数据时长</span><strong id="mHours">—</strong></div>
+    </div>
+
+    <article class="panel">
+      <header class="panel-head"><div><h2>评估因子</h2><p>每一项的实测值、判定阈值与加权贡献；点击可查看说明</p></div></header>
+      <div class="factor-list" id="factorList"></div>
+    </article>
+
+    <div class="split">
+      <article class="panel">
+        <header class="panel-head"><div><h2>风险趋势</h2><p>每小时一条评估记录</p></div></header>
+        <div class="chart-wrap"><canvas id="riskHistoryChart"></canvas></div>
+      </article>
+      <article class="panel">
+        <header class="panel-head"><div><h2>处置建议</h2><p>按当前风险因子生成</p></div></header>
+        <ul class="advice-list" id="adviceList"></ul>
+      </article>
+    </div>
+
+    <article class="panel">
+      <header class="panel-head"><div><h2>告警记录</h2><p>日上行或风险分越过阈值时自动记录</p></div></header>
+      <div class="table-wrap">
+        <table class="data-table" id="eventsTable">
+          <thead><tr><th>时间</th><th>级别</th><th>类型</th><th>内容</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============================ 设置 ============================ -->
+  <section class="tab-panel" id="tab-settings">
+    <form class="panel settings" id="settingsForm">
+      <header class="panel-head"><div><h2>采集与展示</h2><p>保存后立即生效（采样间隔与网卡下一次采样时应用）</p></div></header>
+      <div class="form-grid">
+        <label class="field"><span>默认网卡</span>
+          <select name="iface" id="settingsIface"><option value="auto">自动（默认路由网卡）</option></select>
+          <small>自动模式会跟踪系统默认路由所在网卡</small>
+        </label>
+        <label class="field"><span>采样间隔（秒）</span>
+          <select name="sample_interval">
+            <option value="1">1 秒（最精细，数据量最大）</option>
+            <option value="2">2 秒</option>
+            <option value="5">5 秒（推荐）</option>
+            <option value="10">10 秒</option>
+            <option value="30">30 秒</option>
+            <option value="60">60 秒</option>
+          </select>
+        </label>
+        <label class="field switch-field"><span>端口级统计</span>
+          <input type="checkbox" name="ports_enabled">
+          <small>需要系统存在 ss 命令；关闭后端口排行与公网/内网拆分都不可用，风险将改用网卡全量流量</small>
+        </label>
+        <label class="field"><span>原始采样保留（天）</span><input type="number" min="1" max="365" name="raw_retention_days"></label>
+        <label class="field"><span>分钟数据保留（天）</span><input type="number" min="1" max="3650" name="minute_retention_days"></label>
+        <label class="field"><span>端口数据保留（天）</span><input type="number" min="1" max="365" name="port_retention_days"></label>
+      </div>
+
+      <header class="panel-head"><div><h2>风险阈值</h2><p>越接近这些阈值，对应因子得分越高</p></div></header>
+      <div class="form-grid">
+        <label class="field"><span>日上行阈值（GB，三级）</span><input type="text" name="th_daily" placeholder="30,80,150"></label>
+        <label class="field"><span>月上行阈值（GB，三级）</span><input type="text" name="th_month" placeholder="300,800,1500"></label>
+        <label class="field"><span>上行占比阈值</span><input type="text" name="th_ratio" placeholder="0.35,0.55,0.70"></label>
+        <label class="field"><span>并发连接阈值（三级）</span><input type="text" name="th_conns" placeholder="300,800,1500"></label>
+        <label class="field"><span>对端 IP 阈值（三级）</span><input type="text" name="th_peers" placeholder="150,400,800"></label>
+        <label class="field"><span>夜间上行占比阈值</span><input type="text" name="th_night" placeholder="0.15,0.30,0.45"></label>
+        <label class="field"><span>持续高上行速率（Mbps）</span><input type="number" step="0.5" min="0" name="sustained_mbps"></label>
+        <label class="field"><span>风险等级分界（关注/高/极高）</span><input type="text" name="level_cuts" placeholder="25,50,72"></label>
+      </div>
+
+      <header class="panel-head"><div><h2>告警</h2><p>触发后写入告警记录，冷却期内不重复</p></div></header>
+      <div class="form-grid">
+        <label class="field"><span>日上行告警（GB）</span><input type="number" min="1" step="1" name="alert_daily"></label>
+        <label class="field"><span>风险分告警</span><input type="number" min="1" max="100" step="1" name="alert_score"></label>
+        <label class="field"><span>冷却时间（分钟）</span><input type="number" min="1" name="alert_cooldown"></label>
+        <label class="field"><span>访问令牌（可选）</span><input type="text" name="token" placeholder="留空表示局域网内免密访问">
+          <small>设置后访问 API 需带 ?token= 或 X-Auth-Token 头</small>
+        </label>
+      </div>
+
+      <div class="settings-foot">
+        <button type="submit" class="btn primary" id="saveSettings">保存设置</button>
+        <span class="save-hint" id="saveHint"></span>
+      </div>
+    </form>
+
+    <article class="panel about">
+      <header class="panel-head"><div><h2>运行信息</h2></div></header>
+      <dl class="about-grid">
+        <div><dt>版本</dt><dd id="aboutVersion">—</dd></div>
+        <div><dt>数据目录</dt><dd id="aboutDataDir">—</dd></div>
+        <div><dt>数据库</dt><dd id="aboutDb">—</dd></div>
+        <div><dt>采样状态</dt><dd id="aboutSampling">—</dd></div>
+        <div><dt>时区</dt><dd id="aboutTz">—</dd></div>
+        <div><dt>端口统计</dt><dd id="aboutPorts">—</dd></div>
+      </dl>
+      <p class="fineprint">
+        风险模型是公开特征的经验式建模，运营商真实判定方式不公开，结果仅供自查。所有数据保存在本机，
+        不上传任何服务器。若需要删除数据，停止服务后删除数据目录中的 <code>netmeter.db</code> 即可。
+      </p>
+    </article>
+  </section>
+</main>
+
+<footer class="page-foot">
+  <span>流量哨兵 NetMeter · 纯本地运行</span>
+  <span>上行流量是运营商判定 PCDN 的核心信号，日/月上行报表可直接用于自查与沟通</span>
+</footer>
+
+<div class="modal" id="dateModal" hidden>
+  <div class="modal-mask" data-date-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="dateTitle">
+    <header class="modal-head">
+      <h3 id="dateTitle">选择时间</h3>
+      <button class="modal-x" id="dateClose" type="button" aria-label="关闭">×</button>
+    </header>
+    <div class="cal-nav">
+      <button class="cal-arrow" id="calPrev" type="button" aria-label="上个月">‹</button>
+      <strong id="calMonth">—</strong>
+      <button class="cal-arrow" id="calNext" type="button" aria-label="下个月">›</button>
+    </div>
+    <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="cal-grid" id="calGrid"></div>
+    <div class="time-row">
+      <label class="time-select">时
+        <select id="pickHour" aria-label="小时"></select>
+      </label>
+      <label class="time-select">分
+        <select id="pickMinute" aria-label="分钟"></select>
+      </label>
+      <button class="chip" id="pickToday" type="button">今天 00:00</button>
+      <button class="chip" id="pickNow" type="button">此刻</button>
+    </div>
+    <footer class="modal-foot">
+      <button class="btn ghost" id="dateCancel" type="button">取消</button>
+      <button class="btn primary" id="dateConfirm" type="button">确定</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

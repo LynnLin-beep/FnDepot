@@ -1,0 +1,12 @@
+#!/bin/bash
+### 升级后：如升级前在运行，则恢复运行；数据库结构由应用自动迁移
+set -u
+
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+if [ -f "${VAR_DIR}/.was_running" ]; then
+    rm -f "${VAR_DIR}/.was_running"
+    bash "${CMD_DIR}/main" start >/dev/null 2>&1
+fi
+exit 0

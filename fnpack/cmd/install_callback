@@ -1,0 +1,9 @@
+#!/bin/bash
+### 安装完成：准备数据目录
+set -u
+
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
+LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/netmeter-install.log}"
+mkdir -p "${VAR_DIR}" 2>/dev/null
+echo "$(date '+%Y-%m-%d %H:%M:%S') - 数据目录已准备：${VAR_DIR}" >> "${LOG_FILE}" 2>/dev/null
+exit 0

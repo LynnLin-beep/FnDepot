@@ -1,0 +1,352 @@
+# 流量哨兵 · NetMeter
+
+> 飞牛 fnOS 上的网卡/端口实时速率仪表盘：**区分公网与内网**的上下行流量、任意时间段统计、每日/每月汇总，以及"运营商会不会把我当 PCDN 封宽带"的风险自检。
+>
+> 纯 Python 标准库实现，零第三方依赖、零外网请求，数据只保存在本机。
+
+![图标](fnpack/ICON_256.PNG)
+
+---
+
+## 版本说明
+
+- **1.2.1**：整理为 FnDepot V2 外部源布局（根目录 `fnpack.json`、`netmeter/` 发布目录、源索引校验），功能与 1.2.0 相同。
+- **1.2.0**：修复区间统计“约 X GB/天”换算错误；区间端口支持输入端口号精确查询（不受 Top N 限制）并高亮；使用自绘深色日期时间选择器替换系统弹窗；移动端表格横向滚动与接口状态文案优化。
+- **1.1.0**：新增公网/内网流量拆分（实时、区间、日/月、端口、CSV），风险模型优先只用公网上行评估；旧数据库自动迁移，升级前的历史数据会显示为“未分类”。
+- 1.0.0：首个版本（网卡/端口实时速率、区间与日/月汇总、PCDN 风险）。
+
+## 功能一览
+
+| 模块 | 说明 |
+| --- | --- |
+| **实时速率** | 指定网卡的下载/上传速率（MB/s、Mbps、pps）、最近 20 分钟曲线、今日累计 |
+| **公网 / 内网拆分** | 按对端 IP 把每条网卡的流量拆成"公网 / 内网 / 未识别"，实时柱条、曲线口径切换（全部/公网/内网）、今日与历史统计全部支持 |
+| **端口排行** | 指定端口当前的上下行速率、公网/内网上行拆分、连接数、对端 IP 数；点击端口可看 6 小时趋势（同样可切换口径） |
+| **区间统计** | 任选起止时间（1 小时 / 6 小时 / 24 小时 / 7 天 / 30 天 / 自定义深色日历），统计上下行与公网/内网总量、上行占比、峰值，按自动粒度出图，并给出该时段的端口 Top；支持按端口号精确查询占用与趋势 |
+| **日汇总** | 每天的上行、下行、公网/内网上行、上行占比、夜间上行、峰值、活跃时长；柱状图 + 明细表，可导出 CSV |
+| **月汇总** | 每个自然月的流量合计、公网/内网上行、峰值、活跃天数，可导出 CSV |
+| **PCDN 风险评估** | 0–100 风险分 + 等级 + 七项因子明细（实测值/阈值/贡献分）+ 处置建议 + 每小时风险趋势 + 告警记录；**优先只用公网上行评估**，自动排除内网传输 |
+| **设置** | 采样间隔、端口统计开关、数据保留天数、风险阈值与告警阈值、可选访问令牌 |
+
+界面为深色 NOC 风格，自适应桌面与手机，所有图表由原生 Canvas 绘制，不加载任何 CDN 资源。
+
+---
+
+## 快速开始（本地体验）
+
+需要 Python 3.8+（fnOS 自带 python3 即可）。
+
+```bash
+cd /path/to/fnos_net
+export PYTHONPATH=src
+
+# 1) 环境自检：Python、/proc、ss、数据目录、端口
+python3 -m netmeter doctor
+
+# 2) 生成 45 天演示数据（其中最近 3 天模拟 PCDN 高上行）
+python3 -m netmeter --data-dir ./netmeter-data demo --iface eth0 --days 45
+
+# 3) 启动（局域网访问 http://<NAS-IP>:8899）
+python3 -m netmeter --data-dir ./netmeter-data serve --bind 0.0.0.0 --port 8899
+```
+
+打开页面后，在右上角「网卡」下拉框选择 `eth0` 即可看到演示数据；想接真实流量就选实际网卡。
+
+> 演示数据会写入独立的 SQLite 数据库，与真实数据目录互不影响。若 `--data-dir` 指向真实数据目录，请只在空库时生成演示数据。
+
+常用命令：
+
+```bash
+python3 -m netmeter sample --iface eth0           # 单次采样，打印当前速率
+python3 -m netmeter report --iface eth0 --days 7  # 终端报表 + 风险结论
+python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
+```
+
+---
+
+## 安装到飞牛 fnOS
+
+安装包：`netmeter/fpk/netmeter-1.2.1.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
+
+1. 打开 fnOS「应用中心 → 手动安装」，选择该 `.fpk`，选择存储卷，等待安装完成。
+2. 安装向导无需填写任何内容（首次运行会生成默认配置）。
+3. 在桌面或应用中心打开「流量哨兵」；右上角选择要监控的网卡（默认自动选择默认路由网卡）。
+4. 采样约 5 秒后出现实时曲线；日/月汇总从安装当天开始积累。
+
+卸载不会删除历史数据。如需彻底清理：停止应用后删除数据目录 `$TRIM_PKGVAR/netmeter.db`
+（通常位于 `/vol*/@appdata/netmeter/` 或 `/var/netmeter/var/`）。
+
+### 关于签名
+
+本仓库 `netmeter/fpk/*.fpk` 是**未签名包**（`fnpack build --nosign`），用于本地安装与自用。
+按社区实践，未签名包可以在「应用中心 → 手动安装」中导入（系统会提示"未经验证的应用"，确认后继续），
+也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.2.1.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
+如果要公开分发或上架，建议签名：
+
+1. 在打包机器上导入飞牛开发者证书：
+   ```bash
+   fnpack cert import -key developer.key -crt developer.crt
+   fnpack cert status
+   ```
+2. 重新打包并签名：
+   ```bash
+   python3 scripts/build_fpk.py --signed
+   ```
+
+也可以把 `fnpack/` 目录整体拷到 fnOS 设备上（系统内置 `fnpack`），在目录内执行 `fnpack build`。
+
+### 安装/运行时的目录映射
+
+| 开发目录 | 安装后 | 环境变量 |
+| --- | --- | --- |
+| `fnpack/app/` | `target/`（`/var/netmeter/target`） | `TRIM_APPDEST` |
+| `cmd/` | `/var/netmeter/cmd/` | — |
+| 运行时数据 | `var/`（持久化） | `TRIM_PKGVAR` |
+
+应用以 `netmeter` 包用户运行，不需要 root：读取 `/proc/net/dev`、调用 `ss -tin` 均为普通用户权限。
+
+---
+
+## 界面说明
+
+### 实时
+
+- 顶部四张卡片：实时下载、实时上传、今日上行、今日下行（00:00 起，按本地时区）。
+- 主图：最近 20 分钟的双曲线（下载/上传），随采样自动滚动。
+- 右侧风险卡：当前风险分、等级、参考判定概率、贡献最高的三个因子。
+
+### 区间统计
+
+- 选择预设时间段或自定义起止时间，得到：上行总量、下行总量、上行占比、峰值上行，以及区间均值。
+- 曲线按跨度自动聚合（1 分钟 / 5 分钟 / 15 分钟 / 1 小时 / 6 小时 / 1 天）。
+- 下方是区间内的端口 Top 与逐段明细表；「导出 CSV」按聚合粒度导出。
+- 时间使用自绘的深色日历 + 时分选择器（不再弹出系统白色日期控件）；可选择“今天 00:00”或“此刻”。
+- 「区间端口 Top」右上角可输入端口号精确查询：显示该端口在区间内的上传/下载、公网/内网上行、峰值、占 TCP 上行比例、连接/对端与趋势图；输入时也会即时过滤下方列表，点击任意端口行可直接查询。
+
+### 日汇总 / 月汇总
+
+- 柱状图对比每天/每月的上传与下载；表格包含上行占比、夜间上行占比、峰值、活跃时长。
+- 可按 7/30/90/365 天、3/6/12 个月切换，并导出 CSV。
+
+### 端口排行
+
+- 实时表：每个本地 TCP 端口的当前上行/下行速率、公网/内网上行、连接数、对端 IP 数。
+- 近 1 小时累计表：按上传字节排序，便于定位"谁在持续上传"。
+- 点击任意端口行 → 查看该端口最近 6 小时趋势（可切换全部/公网/内网）。
+
+> 端口级数据来自 `ss -tin` 的 `tcp_info`（`bytes_acked` / `bytes_received`），只统计 TCP established 连接，且需要系统存在 `ss`（iproute2）。UDP 流量没有等价的字节计数，因此不纳入端口排行；网卡总量仍包含 UDP。
+
+### 公网 / 内网拆分（v1.1）
+
+- **分类依据**：对端 IP 属于 RFC1918（10/8、172.16/12、192.168/16）、IPv6 ULA（fc00::/7）、链路本地或回环 → 内网；属于全球可路由地址 → 公网；`100.64.0.0/10` 运营商级 NAT 计入公网侧。
+- **网卡归属**：用本地 IP 与网卡地址映射，把每条 TCP 连接归到对应网卡；取不到映射时退化为所选网卡。
+- **展示位置**：
+  - 实时页新增"流量来源与去向"卡片，显示下载来源与上传去向的公网/内网/未识别占比；
+  - 实时曲线、区间曲线、日/月柱状图均可切换“全部 / 公网 / 内网”口径；
+  - 区间、日汇总、月汇总、端口排行均增加“公网↑ / 内网↑”列；
+  - `GET /api/*` 与 CSV 导出同步提供 `*_wan_bytes` / `*_lan_bytes` / `*_unclassified_bytes` 字段。
+- **未识别** = 网卡总流量 − 已分类 TCP 字节，包含 UDP、短连接、协议头开销，以及 Docker bridge 等独立网络命名空间中无法从主机 `ss` 看到的连接。界面会如实展示这一部分，而不是把它硬塞进公网或内网。
+- **风险口径**：当近 7 天分类覆盖 ≥ 50%、已分类流量占比 ≥ 50%、**上行已分类 ≥ 60%**，且下载已分类 ≥ 40%（或下载量很小）时，风险模型只使用**公网上行/公网下行/公网连接**；否则退回网卡全量流量，并在风险页标注“评估口径：网卡全量上行”。如果下载侧分类质量不足，只跳过“上行占比”这一项，避免用不完整的下载量抬高比例。这样既避免把内网备份/局域网播放误判为 PCDN，也不会因为分类缺失而漏判 Docker 中的 PCDN。
+
+> 拆分的精确度取决于能否看到连接：PCDN 若以 host 网络运行在主机命名空间，可被准确分类；若运行在 Docker bridge 或使用大量 UDP，流量会落入“未识别”，此时风险会自动改用全量口径。
+
+### 风险评估
+
+七项因子、权重与默认阈值：
+
+| 因子 | 权重 | 关注 / 高 / 极高阈值 |
+| --- | --- | --- |
+| 公网上行占比（近 7 天） | 0.16 | 35% / 55% / 70% |
+| 公网日上行 | 0.20 | 30 / 80 / 150 GB |
+| 公网月上行 | 0.18 | 300 / 800 / 1500 GB |
+| 公网持续高上行时间占比 | 0.18 | 10% / 25% / 40%（单分钟 ≥ 8 Mbps 计为"高上行"） |
+| 公网并发连接 / 对端数量（P95） | 0.12 | 300 / 800 / 1500 连接；150 / 400 / 800 对端 |
+| 公网夜间上行占比（0–6 点） | 0.08 | 15% / 30% / 45% |
+| 端口/对端画像（高位端口多对端公网上行占比） | 0.08 | 25% / 50% / 75% |
+
+无法可靠分类时，上述指标退回"网卡全量"，因子标题会去掉“公网”前缀，风险页顶部会显示当前评估口径。
+
+- 每个因子按三级阈值做分段线性归一化（0→0，阈值 1→0.33，阈值 2→0.66，阈值 3→1.0），再乘权重求和得到 0–100 分。
+- 等级分界默认：`<25` 低风险、`25–50` 需要关注、`50–72` 高风险、`≥72` 极高风险。
+- "日上行评估值"取「今日已用」「按当前进度外推的今日值」「近 30 天日均」三者的最大值，避免上午看时数值偏低。
+- 所有阈值都能在「设置 → 风险阈值」里改，改完立即生效。
+- 风险分每小时落一条历史记录，页面展示 72 小时趋势；越过告警阈值会写入「告警记录」（默认日上行 60 GB 或风险分 55，冷却 180 分钟）。
+
+**必须说明**：这是基于公开可见特征（上行占比、上行总量、持续时长、并发连接、夜间活跃等）的启发式模型。
+运营商的真实判定规则、阈值与处置流程并不公开，不同省份/套餐差异很大。本工具给出的是"风险画像"和自查依据，
+不构成对运营商行为的预测或保证。
+
+---
+
+## 数据与存储
+
+| 表 | 内容 | 默认保留 |
+| --- | --- | --- |
+| `raw` | 原始采样（速率、pps、累计字节） | 3 天 |
+| `minute` | 分钟聚合（所有统计的底座） | 400 天 |
+| `class_minute` | 每块网卡的公网/内网上下行分钟聚合 | 400 天 |
+| `port_minute` | 端口分钟聚合（含公网/内网列） | 7 天 |
+| `conn_minute` | 并发连接/对端数分钟快照（含公网/内网列） | 60 天 |
+| `risk_hour` | 每小时风险评估 | 400 天 |
+| `events` | 告警记录 | 不自动清理 |
+
+- 数据库：`$TRIM_PKGVAR/netmeter.db`（WAL 模式，单写入线程）。
+- 配置：`$TRIM_PKGVAR/config.json`。
+- 日志：`$TRIM_PKGVAR/netmeter.log`（由生命周期脚本写入）。
+- 备份：停止应用后复制 `netmeter.db*` 与 `config.json` 即可。
+- 接口：`GET /api/export.csv?iface=eth0&start=...&end=...&granularity=minute|day|month`。
+
+### API 摘要
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/status` | 版本、网卡列表与实时速率、采集状态、数据库大小 |
+| `GET /api/live?iface=` | 当前采样、最近曲线（含公网/内网速率）、端口快照、今日累计、实时分类覆盖、风险摘要 |
+| `GET /api/range?iface=&start=&end=&bucket=` | 区间总量（含公网/内网/未识别）、曲线、端口 Top |
+| `GET /api/daily?iface=&days=` | 日汇总 |
+| `GET /api/monthly?iface=&months=` | 月汇总 |
+| `GET /api/risk?iface=&history_hours=` | 完整风险报告、历史、告警 |
+| `GET /api/ports?iface=&window=` | 端口实时与区间累计 |
+| `GET /api/port_series?port=&hours=` | 单端口趋势 |
+| `GET/POST /api/config` | 读取/更新配置（JSON） |
+| `GET /api/export.csv?...` | CSV 导出（含 `download_wan_bytes` / `upload_wan_bytes` 等分类列） |
+
+设置访问令牌后，除 `/api/health` 外的 API 都要求 `?token=xxx` 或请求头 `X-Auth-Token: xxx`。
+
+---
+
+## 构建与发布
+
+### 构建 FPK
+
+```bash
+python3 scripts/build_fpk.py --changelog "本版本更新内容"
+python3 scripts/build_fpk.py --signed      # 已导入开发者证书时签名
+python3 scripts/build_fpk.py --python-only # 没有 fnpack 时使用内置打包器
+python3 scripts/make_icons.py              # 重新生成图标（约 30 秒）
+```
+
+构建脚本会自动：
+
+1. 从 `src/netmeter/` 同步源码到 `fnpack/app/server/netmeter/`；
+2. 校验 manifest、配置 JSON、图标、生命周期脚本与发布目录 README；
+3. 调用官方 fnpack 打包；
+4. 校验产物结构（外层 `app.tgz/cmd/config/ICON*/manifest/wizard`，内层 `server/netmeter/static`、`ui/config`），并对包内 Python 执行 `compileall`；
+5. 把 FPK 写入 `netmeter/fpk/`、同步图标，并**自动更新根目录 `fnpack.json`** 的版本、下载地址、SHA256、大小与更新时间。
+
+### 作为 FnDepot V2 外部源
+
+仓库根目录已按 [FnDepot V2 规范](https://github.com/EWEDLCM/FnDepot) 提供 `fnpack.json`，
+可直接把 GitHub 仓库地址添加到支持 V2 的 FnDepot 客户端（客户端 > 0.0.7）。
+客户端只读取根目录 `fnpack.json` 与其中的相对 URL，不扫描源码目录。
+
+发布物目录：
+
+```text
+netmeter/
+├── ICON.PNG / ICON_256.PNG     # 应用图标
+├── README.md                   # 应用详情页
+└── fpk/netmeter-1.2.1.fpk      # 安装包
+```
+
+索引中的关键字段：
+
+```json
+{
+  "schema_version": "2",
+  "source_info": { "name": "流量哨兵 · NetMeter 应用源", "author": "NetMeter" },
+  "apps": {
+    "netmeter": {
+      "platform": ["all"],
+      "categories": ["系统工具"],
+      "run_as": "package",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "8899",
+      "releases": {
+        "1.2.1": {
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.2.1.fpk",
+              "sha256": "…",
+              "size": 135060
+            }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+发布新版本：修改 `src/netmeter/__init__.py` 与 `fnpack/manifest` 的版本号 → 构建 → 校验 → 提交
+`fnpack.json` 和新 FPK。**已发布的同版本安装包不要静默替换**，内容变化必须换新版本号。
+
+### 源索引校验
+
+```bash
+python3 scripts/validate_source.py
+```
+
+检查根 `fnpack.json` 的 JSON/字段/分类/平台/类型，图标与 README 是否存在，
+每个 `download_url` 的 `size`、`sha256` 是否与文件一致，以及 FPK 内 manifest 的
+`appname/version/platform` 是否与索引匹配。
+
+### 目录结构
+
+```text
+fnos_net/
+├── fnpack.json                 # FnDepot V2 源索引
+├── netmeter/              # 发布物（图标、README、fpk/）
+├── src/netmeter/               # 应用源码（纯标准库）
+├── fnpack/                     # fnOS 包骨架（manifest、cmd、config、wizard、app）
+├── scripts/                    # 构建、图标、源索引生成与校验
+├── tests/                      # 76 项测试
+├── docs/PROJECT_STRUCTURE.md   # 结构说明与字段映射
+├── tools/fnpack                # 官方 fnpack 1.3.3（Linux x86_64）
+├── README.md
+├── LICENSE
+└── Makefile
+```
+
+更细的目录职责、字段来源与发布流程见 [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)。
+
+---
+
+## 测试
+
+```bash
+PYTHONPATH=src:. python3 -m unittest discover -s tests -t . -v
+```
+
+当前共 **76 项**，覆盖：`/proc/net/dev` 与路由解析、公网/内网分类、ss 解析与端口差聚合、
+SQLite 聚合/区间/日/月/保留策略与 v1.0 旧库迁移、风险模型边界/单调性/公网口径与回退、
+全部 HTTP 接口（含鉴权、CSV、路径穿越）、前端 id/接口引用一致性、fpk 结构。
+
+---
+
+## 已知限制与未验证项
+
+- fnOS 底层为 Debian 12，自带 Python 3.11（`python3`），本项目不依赖 pip 包，但要求 `python3` 在 PATH 中可用。
+- **未在真实 fnOS 设备上安装验证**：打包结构与官方 `fnpack 1.3.3` 产物逐项对齐，并用模拟安装目录（`TRIM_APPDEST`/`TRIM_PKGVAR` + 解包 `app.tgz`）跑通了启动/停止/状态与全部页面接口；但没有在真实飞牛机器上执行过应用中心安装。
+- **未签名包**可能被部分 fnOS 版本拒绝安装，需按上文重新签名。
+- 公网/内网拆分只覆盖当前网络命名空间的 TCP established 连接；UDP、短连接、Docker bridge 流量会落入“未识别”（界面会显示占比），风险在这些情况下自动退回全量口径。
+- 端口级统计只覆盖 TCP established 连接，且依赖 `ss`；非 root 运行时看不到容器内进程的连接。
+- 端口排行在非 root 下不显示进程名（fnOS 包用户无权读取其他用户进程）。
+- 风险模型是启发式，阈值请按自己省份/套餐调整；它不能替代运营商的真实判定。
+- 跨重启的网卡计数器回绕、采样线程停机期间产生的流量，按"两次采样差值 / 实际间隔"处理，可能与真实速率有偏差。
+
+## 故障排查
+
+| 现象 | 处理 |
+| --- | --- |
+| 页面打不开 | 查看 `$TRIM_PKGVAR/netmeter.log`；确认 8899 端口未占用；`bash cmd/main status` 返回 0 表示运行中。要换端口需同时改 `manifest` 的 `service_port`、`app/ui/config` 的 `port` 和 `cmd/main` 的默认端口，再重新打包 |
+| 网卡列表为空 | 确认 `/proc/net/dev` 可读；应用需以普通用户运行，不要移除 `/proc` 挂载 |
+| 端口表为空 | 安装 `iproute2`（提供 `ss`）；或当前没有 established TCP 连接 |
+| 曲线不更新 | 采样线程异常会写入日志；「设置」里确认采样间隔未被设为 0 |
+| 日/月汇总为空 | 数据从安装当天开始累计，首日只有当天数据 |
+| 公网/内网全显示“未识别” | 确认 `ss` 可用（`netmeter doctor`）；若 PCDN 在 Docker bridge 中运行，可改为 host 网络以获得准确分类 |
+
+## 许可
+
+MIT（见 `LICENSE`）。图标与界面由本项目自制，无第三方素材。
