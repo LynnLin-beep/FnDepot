@@ -5,11 +5,15 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FPK = ROOT / "netmeter" / "fpk" / "netmeter-1.2.1.fpk"
+sys.path.insert(0, str(ROOT / "src"))
+
+from netmeter import __version__  # noqa: E402
+
+FPK = ROOT / "netmeter" / "fpk" / ("netmeter-%s.fpk" % __version__)
 
 
 class PackagingTests(unittest.TestCase):
-    @unittest.skipUnless(FPK.exists(), "尚未构建 netmeter/fpk/netmeter-1.2.1.fpk")
+    @unittest.skipUnless(FPK.exists(), "尚未构建 netmeter/fpk/netmeter-%s.fpk" % __version__)
     def test_fpk_structure(self):
         with tarfile.open(FPK, "r:gz") as tar:
             names = set(tar.getnames())
@@ -36,7 +40,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(manifest["desktop_applaunchname"], "netmeter.main")
             self.assertTrue(manifest["service_port"].isdigit())
 
-    @unittest.skipUnless(FPK.exists(), "尚未构建 netmeter/fpk/netmeter-1.2.1.fpk")
+    @unittest.skipUnless(FPK.exists(), "尚未构建 netmeter/fpk/netmeter-%s.fpk" % __version__)
     def test_app_tgz(self):
         with tarfile.open(FPK, "r:gz") as tar:
             data = tar.extractfile("app.tgz").read()

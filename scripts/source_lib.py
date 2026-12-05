@@ -93,8 +93,8 @@ def app_metadata(root: Path) -> dict:
         "categories": ["系统工具"],
         "icon_url": "./%s/ICON_256.PNG" % manifest.get("appname", "app"),
         "readme_url": "./%s/README.md" % manifest.get("appname", "app"),
-        "maintainer": manifest.get("maintainer") or "NetMeter",
-        "distributor": manifest.get("distributor") or manifest.get("maintainer") or "NetMeter",
+        "maintainer": manifest.get("maintainer") or "LynnLin-beep",
+        "distributor": manifest.get("distributor") or manifest.get("maintainer") or "LynnLin-beep",
         "run_as": run_as if run_as in RUN_AS else "package",
         "install_type": manifest.get("install_type") or "",
         "is_docker": False,
@@ -116,7 +116,7 @@ def _scaffold(source_name: str = "流量哨兵 · NetMeter 应用源") -> dict:
         "schema_version": "2",
         "source_info": {
             "name": source_name,
-            "author": "NetMeter",
+            "author": "LynnLin-beep",
             "description": "NetMeter 流量哨兵的外部应用源（FnDepot V2）。",
         },
         "apps": {},
@@ -150,7 +150,7 @@ def update_source(
         source = _scaffold()
     source.setdefault("source_info", {})
     source["source_info"].setdefault("name", "流量哨兵 · NetMeter 应用源")
-    source["source_info"].setdefault("author", "NetMeter")
+    source["source_info"].setdefault("author", "LynnLin-beep")
     source.setdefault("apps", {})
 
     app = source["apps"].setdefault(app_name, {})

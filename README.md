@@ -3,6 +3,8 @@
 > 飞牛 fnOS 上的网卡/端口实时速率仪表盘：**区分公网与内网**的上下行流量、任意时间段统计、每日/每月汇总，以及"运营商会不会把我当 PCDN 封宽带"的风险自检。
 >
 > 纯 Python 标准库实现，零第三方依赖、零外网请求，数据只保存在本机。
+>
+> 仓库：<https://github.com/LynnLin-beep/FnDepot>
 
 ![图标](fnpack/ICON_256.PNG)
 
@@ -10,6 +12,7 @@
 
 ## 版本说明
 
+- **1.2.2**：版权署名、维护者与 FnDepot 源仓库迁移至 `LynnLin-beep`；功能与 1.2.1 相同。
 - **1.2.1**：整理为 FnDepot V2 外部源布局（根目录 `fnpack.json`、`netmeter/` 发布目录、源索引校验），功能与 1.2.0 相同。
 - **1.2.0**：修复区间统计“约 X GB/天”换算错误；区间端口支持输入端口号精确查询（不受 Top N 限制）并高亮；使用自绘深色日期时间选择器替换系统弹窗；移动端表格横向滚动与接口状态文案优化。
 - **1.1.0**：新增公网/内网流量拆分（实时、区间、日/月、端口、CSV），风险模型优先只用公网上行评估；旧数据库自动迁移，升级前的历史数据会显示为“未分类”。
@@ -66,7 +69,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ## 安装到飞牛 fnOS
 
-安装包：`netmeter/fpk/netmeter-1.2.1.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
+安装包：`netmeter/fpk/netmeter-1.2.2.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
 
 1. 打开 fnOS「应用中心 → 手动安装」，选择该 `.fpk`，选择存储卷，等待安装完成。
 2. 安装向导无需填写任何内容（首次运行会生成默认配置）。
@@ -80,7 +83,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 本仓库 `netmeter/fpk/*.fpk` 是**未签名包**（`fnpack build --nosign`），用于本地安装与自用。
 按社区实践，未签名包可以在「应用中心 → 手动安装」中导入（系统会提示"未经验证的应用"，确认后继续），
-也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.2.1.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
+也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.2.2.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
 如果要公开分发或上架，建议签名：
 
 1. 在打包机器上导入飞牛开发者证书：
@@ -246,7 +249,7 @@ python3 scripts/make_icons.py              # 重新生成图标（约 30 秒）
 netmeter/
 ├── ICON.PNG / ICON_256.PNG     # 应用图标
 ├── README.md                   # 应用详情页
-└── fpk/netmeter-1.2.1.fpk      # 安装包
+└── fpk/netmeter-1.2.2.fpk      # 安装包
 ```
 
 索引中的关键字段：
@@ -254,7 +257,7 @@ netmeter/
 ```json
 {
   "schema_version": "2",
-  "source_info": { "name": "流量哨兵 · NetMeter 应用源", "author": "NetMeter" },
+  "source_info": { "name": "流量哨兵 · NetMeter 应用源", "author": "LynnLin-beep" },
   "apps": {
     "netmeter": {
       "platform": ["all"],
@@ -264,12 +267,12 @@ netmeter/
       "is_docker": false,
       "service_port": "8899",
       "releases": {
-        "1.2.1": {
+        "1.2.2": {
           "packages": {
             "all": {
-              "download_url": "./netmeter/fpk/netmeter-1.2.1.fpk",
+              "download_url": "./netmeter/fpk/netmeter-1.2.2.fpk",
               "sha256": "…",
-              "size": 135060
+              "size": 135997
             }
           }
         }

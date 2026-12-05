@@ -1,12 +1,12 @@
 appname               = netmeter
-version               = 1.2.1
+version               = 1.2.2
 display_name          = 流量哨兵
 desc                  = 实时查看指定网卡与端口的上下行速率，区分公网/内网流量来源与去向，统计任意时间段的上下行流量及每日/每月汇总，并依据公网上行占比、总量、持续时长与并发连接等特征评估被运营商判定为 PCDN 的风险。纯本地运行，数据不出机器。
 platform              = all
 source                = thirdparty
-maintainer            = NetMeter
-maintainer_url        = https://developer.fnnas.com/
-distributor           = NetMeter
+maintainer            = LynnLin-beep
+maintainer_url        = https://github.com/LynnLin-beep
+distributor           = LynnLin-beep
 os_min_version        = 0.9.0
 desktop_uidir         = ui
 desktop_applaunchname = netmeter.main

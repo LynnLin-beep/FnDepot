@@ -17,7 +17,7 @@ fnos_net/
 │   ├── ICON_256.PNG            # 256×256 图标（源索引使用此图）
 │   ├── README.md               # 应用详情页 README
 │   └── fpk/
-│       └── netmeter-1.2.1.fpk
+│       └── netmeter-1.2.2.fpk
 ├── src/netmeter/               # 应用源码（纯标准库）
 │   ├── __init__.py
 │   ├── __main__.py

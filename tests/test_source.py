@@ -5,6 +5,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT / "src"))
+
+from netmeter import __version__  # noqa: E402
 
 from source_lib import fpk_digest, read_fpk_manifest, validate_source  # noqa: E402
 
@@ -13,7 +16,7 @@ class FnDepotSourceTests(unittest.TestCase):
     def setUp(self):
         self.source = json.loads((ROOT / "fnpack.json").read_text(encoding="utf-8"))
         self.app = self.source["apps"]["netmeter"]
-        self.release = self.app["releases"]["1.2.1"]
+        self.release = self.app["releases"][__version__]
         self.package = self.release["packages"]["all"]
 
     def test_layout(self):
@@ -22,7 +25,7 @@ class FnDepotSourceTests(unittest.TestCase):
             "netmeter/README.md",
             "netmeter/ICON.PNG",
             "netmeter/ICON_256.PNG",
-            "netmeter/fpk/netmeter-1.2.1.fpk",
+            "netmeter/fpk/netmeter-%s.fpk" % __version__,
         ):
             self.assertTrue((ROOT / rel).is_file(), rel)
 
@@ -51,7 +54,7 @@ class FnDepotSourceTests(unittest.TestCase):
         fpk = ROOT / self.package["download_url"].lstrip("./")
         manifest = read_fpk_manifest(fpk)
         self.assertEqual(manifest["appname"], "netmeter")
-        self.assertEqual(manifest["version"], "1.2.1")
+        self.assertEqual(manifest["version"], __version__)
         self.assertEqual(manifest["platform"], "all")
         self.assertEqual(manifest["service_port"], "8899")
         self.assertEqual(manifest["desktop_applaunchname"], "netmeter.main")

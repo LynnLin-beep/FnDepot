@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from netmeter import __version__  # noqa: E402
 from netmeter.config import Config  # noqa: E402
 from netmeter.store import Store  # noqa: E402
 from netmeter.web import make_server  # noqa: E402
@@ -59,7 +60,7 @@ class WebApiTests(unittest.TestCase):
     def test_health(self):
         data = self.get("/api/health")
         self.assertTrue(data["ok"])
-        self.assertEqual(data["version"], "1.2.1")
+        self.assertEqual(data["version"], __version__)
 
     def test_status(self):
         data = self.get("/api/status")
