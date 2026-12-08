@@ -130,6 +130,29 @@ class WebApiTests(unittest.TestCase):
         monthly = self.get("/api/monthly?iface=eth0&months=12")
         self.assertTrue(monthly["rows"])
         self.assertRegex(monthly["rows"][-1]["month"], r"^\d{4}-\d{2}$")
+        row = monthly["rows"][-1]
+        for key in ("tx_wan_bytes", "tx_lan_bytes", "tx_unclassified_bytes",
+                    "rx_wan_bytes", "rx_lan_bytes", "rx_unclassified_bytes"):
+            self.assertIn(key, row)
+        self.assertGreater(row["tx_wan_bytes"], 0)
+        self.assertGreater(row["tx_lan_bytes"], 0)
+        self.assertEqual(
+            row["tx_wan_bytes"] + row["tx_lan_bytes"] + row["tx_unclassified_bytes"],
+            row["tx_bytes"],
+        )
+
+    def test_monthly_split_markup(self):
+        status, page, _ = self.get("/", raw=True)
+        self.assertEqual(status, 200)
+        html = page.decode("utf-8")
+        for element_id in ("yearTxSplit", "yearRxSplit", "monthAverageSplit", "monthMaxSplit"):
+            self.assertIn('id="%s"' % element_id, html)
+        self.assertIn("上传合计", html)
+        status, script, _ = self.get("/static/app.js", raw=True)
+        self.assertEqual(status, 200)
+        js = script.decode("utf-8")
+        self.assertIn("splitRowsText", js)
+        self.assertIn("total-row", js)
 
     def test_risk(self):
         data = self.get("/api/risk?iface=eth0")

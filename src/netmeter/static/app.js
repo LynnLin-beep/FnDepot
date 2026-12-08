@@ -809,6 +809,19 @@
     return text;
   }
 
+  function sumField(rows, key) {
+    return rows.reduce((sum, row) => sum + (Number(row[key]) || 0), 0);
+  }
+
+  function splitRowsText(rows, direction, divisor = 1, prefix = "") {
+    if (!rows.length) return "—";
+    const total = sumField(rows, direction + "_bytes");
+    const wan = sumField(rows, direction + "_wan_bytes");
+    const lan = sumField(rows, direction + "_lan_bytes");
+    if (total > 0 && wan === 0 && lan === 0) return prefix + "公网/内网未分类";
+    return prefix + splitText(wan / divisor, lan / divisor, Math.max(0, total - wan - lan) / divisor);
+  }
+
   function renderRange(data) {
     state.rangeData = data;
     const t = data.totals || {};
@@ -990,16 +1003,22 @@
     $("#yearRx").textContent = fmtBytes(yearRx);
     $("#yearTxSub").textContent = `${year} 年 · ${thisYear.length} 个月 · ${SCOPE_NAMES[scope]}`;
     $("#yearRxSub").textContent = `${year} 年累计`;
+    $("#yearTxSplit").textContent = splitRowsText(thisYear, "tx");
+    $("#yearRxSplit").textContent = splitRowsText(thisYear, "rx");
     const monthAvg = rows.length
       ? rows.reduce((sum, r) => sum + bytesFor(r, scope, "tx"), 0) / rows.length
       : 0;
     $("#monthAverage").textContent = fmtBytes(monthAvg);
+    $("#monthAverageSplit").textContent = rows.length
+      ? "月均 " + splitRowsText(rows, "tx", rows.length)
+      : "—";
     const maxRow = rows.reduce(
       (best, r) => (!best || bytesFor(r, scope, "tx") > bytesFor(best, scope, "tx") ? r : best),
       null
     );
     $("#monthMax").textContent = maxRow ? fmtBytes(bytesFor(maxRow, scope, "tx")) : "—";
     $("#monthMaxName").textContent = maxRow ? maxRow.month : "—";
+    $("#monthMaxSplit").textContent = maxRow ? splitRowsText([maxRow], "tx") : "—";
 
     drawBars(
       $("#monthlyChart"),
@@ -1011,8 +1030,26 @@
       { colors }
     );
 
+    let totalRow = "";
+    if (rows.length) {
+      const totalTx = sumField(rows, "tx_bytes");
+      const totalRx = sumField(rows, "rx_bytes");
+      const totalTxWan = sumField(rows, "tx_wan_bytes");
+      const totalTxLan = sumField(rows, "tx_lan_bytes");
+      const totalMinutes = sumField(rows, "minutes");
+      const totalPeak = rows.reduce((peak, r) => Math.max(peak, Number(r.peak_tx_bps) || 0), 0);
+      totalRow = `<tr class="total-row"><td>合计</td>
+        <td class="num">${fmtBytes(totalTx)}</td>
+        <td class="num">${splitBytes({ tx_bytes: totalTx, tx_wan_bytes: totalTxWan, tx_lan_bytes: totalTxLan }, "tx", totalTxWan)}</td>
+        <td class="num">${splitBytes({ tx_bytes: totalTx, tx_wan_bytes: totalTxWan, tx_lan_bytes: totalTxLan }, "tx", totalTxLan)}</td>
+        <td class="num">${fmtBytes(totalRx)}</td>
+        <td class="num">${totalTx + totalRx ? fmtPct(totalTx / (totalTx + totalRx)) : "—"}</td>
+        <td class="num">${fmtRate(totalPeak)}</td>
+        <td class="num">${(totalMinutes / 1440).toFixed(1)} 天</td></tr>`;
+    }
     $("#monthlyTable tbody").innerHTML = rows.length
-      ? rows
+      ? totalRow +
+        rows
           .slice()
           .reverse()
           .map((r) => {

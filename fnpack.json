@@ -24,6 +24,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.2.3": {
+          "changelog": "月汇总卡片与明细合计行显示公网/内网/未识别上行拆分；表头明确为上传合计。",
+          "updated_at": "2026-12-08T23:05:02+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.2.3.fpk",
+              "sha256": "56723b62a16cba221610d3542f878c52adb822ebb6964bd66f82713c59e18cd1",
+              "size": 136556
+            }
+          }
+        },
         "1.2.2": {
           "changelog": "版权署名、维护者与 FnDepot 源仓库迁移至 LynnLin-beep；功能与 1.2.1 相同。",
           "updated_at": "2026-12-05T22:22:55+08:00",

@@ -293,10 +293,10 @@
       <a class="btn ghost" id="exportMonthly" href="/api/export.csv?granularity=month" download>导出月汇总 CSV</a>
     </div>
     <div class="stat-row" id="monthlyStats">
-      <div class="stat"><span>本年上行</span><strong id="yearTx">—</strong><small id="yearTxSub">—</small></div>
-      <div class="stat"><span>本年下行</span><strong id="yearRx">—</strong><small id="yearRxSub">—</small></div>
-      <div class="stat"><span>月均上行</span><strong id="monthAverage">—</strong><small>按有数据月份计算</small></div>
-      <div class="stat"><span>上行最高月</span><strong id="monthMax">—</strong><small id="monthMaxName">—</small></div>
+      <div class="stat"><span>本年上行</span><strong id="yearTx">—</strong><small id="yearTxSub">—</small><small id="yearTxSplit">—</small></div>
+      <div class="stat"><span>本年下行</span><strong id="yearRx">—</strong><small id="yearRxSub">—</small><small id="yearRxSplit">—</small></div>
+      <div class="stat"><span>月均上行</span><strong id="monthAverage">—</strong><small>按有数据月份计算</small><small id="monthAverageSplit">—</small></div>
+      <div class="stat"><span>上行最高月</span><strong id="monthMax">—</strong><small id="monthMaxName">—</small><small id="monthMaxSplit">—</small></div>
     </div>
     <article class="panel">
       <header class="panel-head">
@@ -313,7 +313,7 @@
       <header class="panel-head"><div><h2>每月明细</h2></div></header>
       <div class="table-wrap">
         <table class="data-table" id="monthlyTable">
-          <thead><tr><th>月份</th><th class="num">上传</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">下载</th><th class="num">上行占比</th><th class="num">峰值上行</th><th class="num">活跃天数</th></tr></thead>
+          <thead><tr><th>月份</th><th class="num">上传合计</th><th class="num" title="按对端公网 IP 归类的上行">公网↑</th><th class="num" title="按对端内网 IP 归类的上行">内网↑</th><th class="num">下载</th><th class="num">上行占比</th><th class="num">峰值上行</th><th class="num">活跃天数</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>

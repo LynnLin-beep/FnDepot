@@ -385,6 +385,13 @@ select option { background: #0b1324; }
 .data-table td { padding: 9px 12px; border-bottom: 1px solid rgba(148, 163, 184, 0.07); color: var(--text); }
 .data-table tbody tr:hover td { background: rgba(56, 189, 248, 0.045); }
 .data-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.data-table tr.total-row td {
+  background: rgba(56, 189, 248, 0.055);
+  border-top: 1px solid rgba(56, 189, 248, 0.28);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.18);
+  font-weight: 650;
+  color: var(--text);
+}
 .data-table td.muted { color: var(--muted-2); }
 .data-table .port-cell { font-family: var(--mono); }
 .data-table tbody tr.clickable { cursor: pointer; }
