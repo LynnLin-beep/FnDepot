@@ -24,6 +24,30 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.2.8": {
+          "changelog": "修复风险仪表盘在极高风险时仍显示绿色的问题，弧线颜色现在与风险等级一致。",
+          "updated_at": "2026-12-10T20:14:08+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.2.8.fpk",
+              "sha256": "c9c2d9e14ef3fd072b68165739f223df4fd5eaf3f2d94921a3f101394448423f",
+              "size": 139907
+            }
+          }
+        },
+        "1.2.7": {
+          "changelog": "修复首页 PCDN 风险卡片被实时轮询覆盖后丢失概率、置信度与因子明细的问题。",
+          "updated_at": "2026-12-10T20:11:46+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.2.7.fpk",
+              "sha256": "ed54b311d36946b27a3e4beca0a8c77271a4314930506b02c53c8c46870fb097",
+              "size": 139835
+            }
+          }
+        },
         "1.2.6": {
           "changelog": "应用介绍的开源地址后增加求 star 的支持语；功能不变。",
           "updated_at": "2026-12-10T20:03:20+08:00",

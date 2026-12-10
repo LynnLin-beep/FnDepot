@@ -438,6 +438,7 @@
   function setGauge(el, score, color) {
     const len = 257.6;
     const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+    el.style.stroke = color;
     el.setAttribute("stroke", color);
     el.setAttribute("stroke-dasharray", `${(len * clamped) / 100} 999`);
   }
@@ -630,6 +631,10 @@
   }
 
   function renderRiskCard(risk, full) {
+    // /api/live 只返回精简风险对象；不要用它覆盖完整评估里的概率、置信度和因子。
+    if (!Array.isArray(risk.factors) && state.risk && Array.isArray(state.risk.factors)) {
+      risk = Object.assign({}, state.risk, risk);
+    }
     const score = Number(risk.score) || 0;
     const color = levelColor(risk.level);
     $("#riskScore").textContent = score.toFixed(1);
