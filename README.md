@@ -12,6 +12,7 @@
 
 ## 版本说明
 
+- **1.2.4**：使用飞牛开发者证书签名，供应用商店提交；功能与 1.2.3 相同。
 - **1.2.3**：月汇总顶部卡片与明细“合计”行显示公网/内网/未识别上行拆分；表头明确为“上传合计”。
 - **1.2.2**：版权署名、维护者与 FnDepot 源仓库迁移至 `LynnLin-beep`；功能与 1.2.1 相同。
 - **1.2.1**：整理为 FnDepot V2 外部源布局（根目录 `fnpack.json`、`netmeter/` 发布目录、源索引校验），功能与 1.2.0 相同。
@@ -70,7 +71,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ## 安装到飞牛 fnOS
 
-安装包：`netmeter/fpk/netmeter-1.2.3.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
+安装包：`netmeter/fpk/netmeter-1.2.4.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
 
 1. 打开 fnOS「应用中心 → 手动安装」，选择该 `.fpk`，选择存储卷，等待安装完成。
 2. 安装向导无需填写任何内容（首次运行会生成默认配置）。
@@ -84,7 +85,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 本仓库 `netmeter/fpk/*.fpk` 是**未签名包**（`fnpack build --nosign`），用于本地安装与自用。
 按社区实践，未签名包可以在「应用中心 → 手动安装」中导入（系统会提示"未经验证的应用"，确认后继续），
-也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.2.3.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
+也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.2.4.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
 如果要公开分发或上架，建议签名：
 
 1. 在打包机器上导入飞牛开发者证书：
@@ -250,7 +251,7 @@ python3 scripts/make_icons.py              # 重新生成图标（约 30 秒）
 netmeter/
 ├── ICON.PNG / ICON_256.PNG     # 应用图标
 ├── README.md                   # 应用详情页
-└── fpk/netmeter-1.2.3.fpk      # 安装包
+└── fpk/netmeter-1.2.4.fpk      # 安装包
 ```
 
 索引中的关键字段：
@@ -268,12 +269,12 @@ netmeter/
       "is_docker": false,
       "service_port": "8899",
       "releases": {
-        "1.2.3": {
+        "1.2.4": {
           "packages": {
             "all": {
-              "download_url": "./netmeter/fpk/netmeter-1.2.3.fpk",
+              "download_url": "./netmeter/fpk/netmeter-1.2.4.fpk",
               "sha256": "…",
-              "size": 136556
+              "size": 139507
             }
           }
         }
