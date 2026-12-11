@@ -202,6 +202,15 @@ def update_index(version: str, fpk: Path, digest: str, size: int, changelog: str
             }
         },
     }
+
+    def version_key(text: str):
+        match = re.match(r"^(\d+(?:\.\d+){0,3})(?:[-+](.+))?$", text)
+        if not match:
+            return (0,)
+        nums = tuple(int(part) for part in match.group(1).split("."))
+        return nums + ((1, match.group(2) or "") if match.group(2) else (0, ""))
+
+    app["releases"] = dict(sorted(releases.items(), key=lambda pair: version_key(pair[0]), reverse=True))
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print("已更新应用源索引：fnpack.json")
 

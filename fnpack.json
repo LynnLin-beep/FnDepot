@@ -140,39 +140,15 @@
       "icon_url": "./dailycost/ICON_256.PNG",
       "readme_url": "./dailycost/README.md",
       "releases": {
-        "1.0.0": {
-          "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
-          "updated_at": "2026-12-09T01:20:08+08:00",
+        "1.2.2": {
+          "changelog": "修复二级标签选择：用自绘下拉替代 datalist，支持筛选/键盘/新建，空间不足自动上翻；日期选择保持统一风格。",
+          "updated_at": "2026-12-09T21:40:35+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
-              "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
-              "sha256": "4595e66891a461692db8a436913a2a25fe1296929792463c8b92aba4270bba82",
-              "size": 93040
-            }
-          }
-        },
-        "1.1.0": {
-          "changelog": "新增峰谷分时电价与电费明细；新增商品一二级标签与二级筛选；CSV 增加标签/计费列；旧数据库自动迁移。",
-          "updated_at": "2026-12-09T01:47:23+08:00",
-          "os_min_version": "0.9.27",
-          "packages": {
-            "all": {
-              "download_url": "./dailycost/fpk/dailycost-1.1.0.fpk",
-              "sha256": "83fd6d794257a118656ebd841e0e18579bfaf0e87542ae5491257c9b10955059",
-              "size": 102187
-            }
-          }
-        },
-        "1.2.0": {
-          "changelog": "新增完整标签库：一级/二级标签均可新增，数码扩充显卡内存CPU主板硬盘等；物品表单输入新标签自动入库；标签双栏管理。",
-          "updated_at": "2026-12-09T07:44:28+08:00",
-          "os_min_version": "0.9.27",
-          "packages": {
-            "all": {
-              "download_url": "./dailycost/fpk/dailycost-1.2.0.fpk",
-              "sha256": "5eca0fc92c9aa85b0ba07879072c404158a32ef587322043d9b633312dd66a6d",
-              "size": 104472
+              "download_url": "./dailycost/fpk/dailycost-1.2.2.fpk",
+              "sha256": "d627a39d81b83a33f4fa8fdb29fd0ada93594a4599836554e94d9c876b0de0b6",
+              "size": 107349
             }
           }
         },
@@ -188,15 +164,39 @@
             }
           }
         },
-        "1.2.2": {
-          "changelog": "修复二级标签选择：用自绘下拉替代 datalist，支持筛选/键盘/新建，空间不足自动上翻；日期选择保持统一风格。",
-          "updated_at": "2026-12-09T21:40:35+08:00",
+        "1.2.0": {
+          "changelog": "新增完整标签库：一级/二级标签均可新增，数码扩充显卡内存CPU主板硬盘等；物品表单输入新标签自动入库；标签双栏管理。",
+          "updated_at": "2026-12-09T07:44:28+08:00",
           "os_min_version": "0.9.27",
           "packages": {
             "all": {
-              "download_url": "./dailycost/fpk/dailycost-1.2.2.fpk",
-              "sha256": "d627a39d81b83a33f4fa8fdb29fd0ada93594a4599836554e94d9c876b0de0b6",
-              "size": 107349
+              "download_url": "./dailycost/fpk/dailycost-1.2.0.fpk",
+              "sha256": "5eca0fc92c9aa85b0ba07879072c404158a32ef587322043d9b633312dd66a6d",
+              "size": 104472
+            }
+          }
+        },
+        "1.1.0": {
+          "changelog": "新增峰谷分时电价与电费明细；新增商品一二级标签与二级筛选；CSV 增加标签/计费列；旧数据库自动迁移。",
+          "updated_at": "2026-12-09T01:47:23+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.1.0.fpk",
+              "sha256": "83fd6d794257a118656ebd841e0e18579bfaf0e87542ae5491257c9b10955059",
+              "size": 102187
+            }
+          }
+        },
+        "1.0.0": {
+          "changelog": "首个版本：日均成本、电费估算、双口径回本、导入导出、深色模式。",
+          "updated_at": "2026-12-09T01:20:08+08:00",
+          "os_min_version": "0.9.27",
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.0.0.fpk",
+              "sha256": "4595e66891a461692db8a436913a2a25fe1296929792463c8b92aba4270bba82",
+              "size": 93040
             }
           }
         }
