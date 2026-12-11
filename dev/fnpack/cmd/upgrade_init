@@ -1,0 +1,13 @@
+#!/bin/bash
+### 升级前：记录运行状态并停止服务
+set -u
+
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/dailycost/var}"
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+mkdir -p "${VAR_DIR}" 2>/dev/null
+
+if bash "${CMD_DIR}/main" status >/dev/null 2>&1; then
+    touch "${VAR_DIR}/.was_running"
+fi
+bash "${CMD_DIR}/main" stop >/dev/null 2>&1
+exit 0

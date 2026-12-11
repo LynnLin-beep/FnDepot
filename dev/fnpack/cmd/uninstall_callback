@@ -1,0 +1,9 @@
+#!/bin/bash
+### 卸载完成：保留数据库，方便重装后继续使用
+set -u
+
+VAR_DIR="${TRIM_PKGVAR:-/var/apps/dailycost/var}"
+LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/dailycost-uninstall.log}"
+echo "$(date '+%Y-%m-%d %H:%M:%S') - 已卸载。数据保留在 ${VAR_DIR}，如需彻底清理请手动删除该目录。" \
+    >> "${LOG_FILE}" 2>/dev/null
+exit 0

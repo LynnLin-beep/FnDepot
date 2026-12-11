@@ -13,3 +13,16 @@ fnpack/app/server/LICENSE
 
 # 第三方二进制（构建时从官方下载，不随仓库分发）
 tools/fnpack
+
+# 日摊开发期数据与产物（发布物 dailycost/fpk/*.fpk 需要提交）
+dev/dailycost-data/
+dev/screenshots/
+dev/node_modules/
+dev/.npm-cache/
+dev/.browsers/
+dev/.debs/
+dev/.sysroot/
+dev/fnpack/app/server/dailycost/
+dev/fnpack/app/server/README.md
+dev/fnpack/app/server/LICENSE
+dev/fnpack/*.fpk

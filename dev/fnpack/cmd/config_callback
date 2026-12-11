@@ -1,0 +1,7 @@
+#!/bin/bash
+### 设置变更后：重启服务，让新的端口 / 环境变量生效
+set -u
+
+CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
+bash "${CMD_DIR}/main" restart >/dev/null 2>&1
+exit 0

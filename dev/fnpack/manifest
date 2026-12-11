@@ -1,0 +1,14 @@
+appname               = dailycost
+version               = 1.2.2
+display_name          = 日摊
+desc                  = 把购买价格摊到每一天：记下购买时间、价格与预计使用时长，算出日均生活成本、电费与已回本进度。支持电器的功率与电价估算，纯本地运行，数据只保存在 NAS。
+platform              = all
+source                = thirdparty
+maintainer            = LynnLin-beep
+distributor           = LynnLin-beep
+os_min_version        = 0.9.27
+desktop_uidir         = ui
+desktop_applaunchname = dailycost.main
+service_port          = 8897
+checkport             = true
+ctl_stop              = true

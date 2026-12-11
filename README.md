@@ -1,20 +1,47 @@
-# 流量哨兵 · NetMeter
+# FnDepot 应用源 · NetMeter + 日摊
 
-> 为飞牛 fnOS 提供了一个网卡/端口实时速率仪表盘：可**区分公网与内网**的上下行流量、支持任意时间段统计、每日/每月汇总，还有"运营商会不会把我当 PCDN 封宽带"的风险自检。
->
-> 纯 Python 标准库实现。
->
-> 仓库：<https://github.com/LynnLin-beep/FnDepot>
+本仓库是飞牛 fnOS 的 [FnDepot V2](https://github.com/EWEDLCM/FnDepot) 外部应用源，当前收录两个应用，均可直接通过 FnDepot 客户端安装：
 
-![图标](fnpack/ICON_256.PNG)
+| 应用 | 当前版本 | 分类 | 端口 | 安装包 | 详情 |
+| --- | --- | --- | --- | --- | --- |
+| **流量哨兵 · NetMeter** | 1.3.0 | 系统工具 | 8899 | [netmeter-1.3.0.fpk](netmeter/fpk/netmeter-1.3.0.fpk) | [README](netmeter/README.md) |
+| **日摊 · 生活成本账本** | 1.2.2 | 生活服务 | 8897 | [dailycost-1.2.2.fpk](dailycost/fpk/dailycost-1.2.2.fpk) | [README](dailycost/README.md) |
+
+> NetMeter 看网卡/端口流量与 PCDN 风险；日摊把一次性支出摊到每天，算日均成本、电费与回本进度。
+> 两个应用均为纯 Python 标准库 + SQLite，零第三方运行时依赖。
+
+## 添加到 FnDepot
+
+```text
+https://github.com/LynnLin-beep/FnDepot
+```
+
+客户端 > 0.0.7，根目录 `fnpack.json` 为 V2 入口；同步后可在「系统工具」「生活服务」分类中找到两个应用。
+
+## 日摊 · 生活成本账本
+
+**版本 1.2.2** · 端口 **8897** · 分类 **生活服务** · [应用详情](dailycost/README.md) · [更新说明](dailycost/RELEASE_NOTES.md)
+
+- 输入购买时间、价格、预计使用时长，计算**日均生活成本**、已回本金额、回本进度与预计回本日；
+- 电器可叠加功率、每日小时、待机功耗与**峰谷分时电价**（按用电窗口精确计价）；
+- **一级 / 二级标签**均可自己新增，数码默认含显卡、内存、CPU、主板、硬盘、显示器等；
+- 自绘日期选择器与自绘二级标签下拉，桌面 / 手机同一套纸感界面；
+- SQLite 本地存储、JSON/CSV 导出、无 CDN / 无统计 / 无第三方运行时依赖。
+
+![日摊](dailycost/Preview/1.png)
+
+安装包：[`dailycost/fpk/dailycost-1.2.2.fpk`](dailycost/fpk/dailycost-1.2.2.fpk)  
+源码与打包：[`dev/`](dev/)（`make test-dailycost`、`make build-dailycost`）
 
 ---
+
+# 流量哨兵 · NetMeter（详细文档）
 
 ## 版本说明
 
 - **1.3.0**：新增“全部物理网卡（总计）/指定单网卡”切换；虚拟网卡会标注，并补充“未识别”的统计口径说明。
 - **1.2.8**：修复风险仪表盘在极高风险时仍显示绿色的问题，弧线颜色现在与风险等级一致。同时嗑了点瓜子。
-- **1.2.7**：修复首页 PCDN 风险卡片被实时轮询覆盖后丢失概率、置信度与因子明细的问题。同时嗑了点西瓜子。
+- **1.2.7**：修复首页 PCDN 风险卡片被实时轮询覆盖后丢失概率、置信度与因子明细的问题。同时嗑了点西瓜子。（该版本仓库内缺少发布包，已从源索引移除，保留说明。）
 - **1.2.4**：使用飞牛开发者证书签名。现在你可以直接在飞牛应用商店下载啦！其余功能与 1.2.3 相同。
 - **1.2.3**：月汇总顶部卡片与明细“合计”行显示公网/内网/未识别上行拆分；表头明确为“上传合计”。
 - **1.2.0**：修复区间统计“约 X GB/天”换算错误；区间端口支持输入端口号精确查询（不受 Top N 限制）并高亮；使用自绘深色日期时间选择器替换系统弹窗；移动端表格横向滚动与接口状态文案优化。
@@ -43,7 +70,7 @@
 需要 Python 3.8+（fnOS 自带 python3 即可）。
 
 ```bash
-cd /path/to/fnos_net
+cd /path/to/FnDepot
 export PYTHONPATH=src
 
 # 1) 环境自检：Python、/proc、ss、数据目录、端口
@@ -252,7 +279,12 @@ python3 scripts/make_icons.py              # 重新生成图标（约 30 秒）
 netmeter/
 ├── ICON.PNG / ICON_256.PNG     # 应用图标
 ├── README.md                   # 应用详情页
-└── fpk/netmeter-1.2.8.fpk      # 安装包
+└── fpk/netmeter-1.3.0.fpk      # 安装包
+dailycost/
+├── ICON.PNG / ICON_256.PNG     # 应用图标
+├── Preview/1..5.png            # 应用详情页预览图
+├── README.md / RELEASE_NOTES.md
+└── fpk/dailycost-1.2.2.fpk     # 安装包
 ```
 
 索引中的关键字段：
@@ -260,7 +292,7 @@ netmeter/
 ```json
 {
   "schema_version": "2",
-  "source_info": { "name": "流量哨兵 · NetMeter 应用源", "author": "LynnLin-beep" },
+  "source_info": { "name": "NetMeter + 日摊 · 应用源", "author": "LynnLin-beep" },
   "apps": {
     "netmeter": {
       "platform": ["all"],
@@ -280,13 +312,40 @@ netmeter/
           }
         }
       }
+    },
+    "dailycost": {
+      "display_name": "日摊 · 生活成本账本",
+      "platform": ["all"],
+      "categories": ["生活服务"],
+      "run_as": "package",
+      "install_type": "",
+      "is_docker": false,
+      "service_port": "8897",
+      "icon_url": "./dailycost/ICON_256.PNG",
+      "readme_url": "./dailycost/README.md",
+      "preview_urls": ["./dailycost/Preview/1.png", "…"],
+      "releases": {
+        "1.2.2": {
+          "packages": {
+            "all": {
+              "download_url": "./dailycost/fpk/dailycost-1.2.2.fpk",
+              "sha256": "…",
+              "size": 107349
+            }
+          }
+        }
+      }
     }
   }
 }
 ```
 
-发布新版本：修改 `src/netmeter/__init__.py` 与 `fnpack/manifest` 的版本号 → 构建 → 校验 → 提交
-`fnpack.json` 和新 FPK。**已发布的同版本安装包不要静默替换**，内容变化必须换新版本号。
+发布新版本：
+
+- **NetMeter**：修改 `src/netmeter/__init__.py` 与 `fnpack/manifest` 的版本号 → `make build` → `make validate-source` → 提交 `fnpack.json` 和新 FPK；
+- **日摊**：修改 `dev/src/dailycost/__init__.py` 与 `dev/fnpack/manifest` 的版本号 → `make build-dailycost` → `make validate-source` → 提交 `fnpack.json` 和新 FPK。
+
+**已发布的同版本安装包不要静默替换**，内容变化必须换新版本号。
 
 ### 源索引校验
 
@@ -301,13 +360,15 @@ python3 scripts/validate_source.py
 ### 目录结构
 
 ```text
-fnos_net/
-├── fnpack.json                 # FnDepot V2 源索引
-├── netmeter/              # 发布物（图标、README、fpk/）
-├── src/netmeter/               # 应用源码（纯标准库）
-├── fnpack/                     # fnOS 包骨架（manifest、cmd、config、wizard、app）
-├── scripts/                    # 构建、图标、源索引生成与校验
-├── tests/                      # 76 项测试
+FnDepot/
+├── fnpack.json                 # FnDepot V2 源索引（两个应用）
+├── netmeter/                   # NetMeter 发布物（图标、README、fpk/）
+├── dailycost/                  # 日摊发布物（图标、Preview、README、fpk/）
+├── src/netmeter/               # NetMeter 源码（纯标准库）
+├── fnpack/                     # NetMeter fnOS 包骨架
+├── tests/                      # NetMeter 测试
+├── dev/                        # 日摊源码、测试、fnOS 包骨架与构建脚本
+├── scripts/                    # NetMeter 构建、图标、源索引生成与校验
 ├── docs/PROJECT_STRUCTURE.md   # 结构说明与字段映射
 ├── tools/fnpack                # 官方 fnpack 1.3.3（Linux x86_64）
 ├── README.md
@@ -322,19 +383,22 @@ fnos_net/
 ## 测试
 
 ```bash
-PYTHONPATH=src:. python3 -m unittest discover -s tests -t . -v
+TZ=UTC PYTHONPATH=src:. python3 -m unittest discover -s tests -t . -v
 ```
 
-当前共 **76 项**，覆盖：`/proc/net/dev` 与路由解析、公网/内网分类、ss 解析与端口差聚合、
+当前共 **79 项**（`TZ=UTC`），覆盖：`/proc/net/dev` 与路由解析、公网/内网分类、ss 解析与端口差聚合、
 SQLite 聚合/区间/日/月/保留策略与 v1.0 旧库迁移、风险模型边界/单调性/公网口径与回退、
 全部 HTTP 接口（含鉴权、CSV、路径穿越）、前端 id/接口引用一致性、fpk 结构。
+
+日摊另有 **125 项 Python 测试 + 前端一致性向量**，见 [dailycost/README.md](dailycost/README.md) 与 [dev/README.md](dev/README.md)。
 
 ---
 
 ## 已知限制与未验证项
 
 - fnOS 底层为 Debian 12，自带 Python 3.11（`python3`），本项目不依赖 pip 包，但要求 `python3` 在 PATH 中可用。
-- **未在真实 fnOS 设备上安装验证**：打包结构与官方 `fnpack 1.3.3` 产物逐项对齐，并用模拟安装目录（`TRIM_APPDEST`/`TRIM_PKGVAR` + 解包 `app.tgz`）跑通了启动/停止/状态与全部页面接口；但没有在真实飞牛机器上执行过应用中心安装。
+- **未在真实 fnOS 设备上安装验证**：两个应用均用模拟安装目录（`TRIM_APPDEST`/`TRIM_PKGVAR` + 解包 `app.tgz`）跑通了启动/停止/状态与页面接口；但没有在真实飞牛机器上执行过应用中心安装。
+- 日摊的峰谷电价默认关闭，需在应用「设置」中启用；安装包同样为未签名包。
 - **未签名包**可能被部分 fnOS 版本拒绝安装，需按上文重新签名。
 - 公网/内网拆分只覆盖当前网络命名空间的 TCP established 连接；UDP、短连接、Docker bridge 流量会落入“未识别”（界面会显示占比），风险在这些情况下自动退回全量口径。
 - 端口级统计只覆盖 TCP established 连接，且依赖 `ss`；非 root 运行时看不到容器内进程的连接。

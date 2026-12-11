@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-source:
+    name: 校验 FnDepot 源（两个应用）
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 校验根索引与 FPK
+        run: python3 scripts/validate_source.py
+
+      - name: 日摊侧校验（共用索引）
+        run: python3 dev/scripts/validate_source.py
+
+  netmeter-tests:
+    name: NetMeter 测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 运行测试
+        env:
+          TZ: UTC
+          PYTHONPATH: src:.
+        run: python3 -m unittest discover -s tests -t . -v
+
+  dailycost-tests:
+    name: 日摊 Python 测试
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 编译检查
+        run: python3 -m compileall -q dev/src dev/tests dev/scripts
+
+      - name: 运行测试
+        working-directory: dev
+        env:
+          PYTHONPATH: src
+        run: python3 -m unittest discover -s tests -t . -v
+
+  dailycost-js:
+    name: 日摊前端计算一致性
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: 运行一致性向量
+        run: node dev/tests/js_calc.test.mjs

@@ -1,0 +1,15 @@
+{
+  "name": "dailycost-fnos",
+  "version": "1.0.0",
+  "description": "日摊 · 生活成本账本（fnOS 应用）— 开发期视觉回归脚本",
+  "scripts": {
+    "test:js": "node tests/js_calc.test.mjs",
+    "screenshots": "node scripts/screenshot.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  },
+  "private": true,
+  "license": "MIT",
+  "author": "LynnLin-beep"
+}

@@ -1,0 +1,13 @@
+{
+    ".url": {
+        "dailycost.main": {
+            "title": "日摊",
+            "icon": "images/icon_{0}.png",
+            "type": "iframe",
+            "protocol": "http",
+            "port": "8897",
+            "url": "/",
+            "allUsers": true
+        }
+    }
+}
