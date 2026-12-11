@@ -254,3 +254,17 @@ class BoundedRiskTests(unittest.TestCase):
         self.assertGreaterEqual(report["score_upper"], report["score"])
         self.assertIn("未识别流量未计入", report["basis"]["note"])
         self.assertIn("全部视为公网", report["basis"]["note"])
+
+    def test_no_pcdn_unknown_traffic_does_not_inflate_main_score(self):
+        engine = default_engine()
+        # 本机没有 PCDN：总上传很大，但已识别公网上行很小，其余是内网/UDP/容器
+        stats = make_stats(40, 1200, 0.55, 0.5, 400, 200, 0.3, wan_share=0.005)
+        stats["class_coverage"] = 0.01
+        stats["classified_share"] = 0.01
+        stats["upload_classified_share"] = 0.005
+        stats["download_classified_share"] = 0.02
+        report = engine.evaluate("eth0", stats)
+        self.assertEqual(report["level"], "low")
+        self.assertLess(report["score"], 25)
+        self.assertGreater(report["score_upper"], 50)
+        self.assertTrue(report["basis"]["bounded"])
