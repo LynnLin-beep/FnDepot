@@ -1,5 +1,5 @@
 appname               = netmeter
-version               = 1.3.1
+version               = 1.4.0
 display_name          = 流量哨兵
 desc                  = 实时查看指定网卡与端口的上下行速率，区分公网/内网流量来源与去向，统计任意时间段的上下行流量及每日/每月汇总，并依据公网上行占比、总量、持续时长与并发连接等特征评估被运营商判定为 PCDN 的风险。开源地址：https://github.com/LynnLin-beep/FnDepot 帮到您的话帮忙点个star，这是对我最大的支持，谢谢！
 platform              = all

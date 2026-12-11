@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import calendar
+import copy
 import time
 
 LEVELS = [
@@ -101,7 +102,7 @@ class RiskEngine:
         self.cfg = cfg or {}
 
     # ------------------------------------------------------------------ main
-    def evaluate(self, iface: str, stats: dict, live: dict | None = None) -> dict:
+    def evaluate(self, iface: str, stats: dict, live: dict | None = None, _basis: str | None = None) -> dict:
         now = int(stats.get("now") or time.time())
         cfg = self.cfg or {}
         thresholds = (cfg.get("thresholds") or {})
@@ -121,7 +122,7 @@ class RiskEngine:
         classified_share = float(stats.get("classified_share") or 0.0)
         upload_classified = float(stats.get("upload_classified_share", classified_share) or 0)
         download_classified = float(stats.get("download_classified_share", classified_share) or 0)
-        use_wan = (
+        coverage_ok = (
             bool(wan.get("last7"))
             and class_coverage >= 0.5
             and classified_share >= 0.5
@@ -129,6 +130,20 @@ class RiskEngine:
             and (download_classified >= 0.4 or float(today_total.get("rx_bytes") or 0) < 100 * 1024 * 1024
                  and float(last7_total.get("rx_bytes") or 0) < 500 * 1024 * 1024)
         )
+        bounded = False
+        if _basis == "wan":
+            use_wan = bool(wan.get("last7"))
+        elif _basis == "total":
+            use_wan = False
+        elif coverage_ok:
+            use_wan = True
+        elif class_coverage > 0 and bool(wan.get("last7")):
+            # 分类覆盖不足时不再回退全量：先按已识别公网上行给下限，
+            # 另算“未识别全为公网”的上限，避免把内网/容器流量误算成公网。
+            use_wan = True
+            bounded = True
+        else:
+            use_wan = False
         if use_wan:
             today = wan.get("today") or {}
             month = wan.get("month") or {}
@@ -137,7 +152,13 @@ class RiskEngine:
             conns = int(stats.get("conns_wan_p95") or 0)
             peers = int(stats.get("peers_wan_p95") or 0)
             basis_label = "公网"
-            basis_note = "已排除内网流量，仅统计与公网对端交换的字节。"
+            if bounded:
+                basis_note = (
+                    "分类覆盖不足：主评分只统计已识别的公网流量，未识别流量未计入；"
+                    "上限按“未识别流量全部视为公网”计算，见分类盲区上限。"
+                )
+            else:
+                basis_note = "已排除内网流量，仅统计与公网对端交换的字节。"
         else:
             today = today_total
             month = month_total
@@ -412,7 +433,7 @@ class RiskEngine:
             score, level_label, top_names, uplink_ratio, effective_daily_gb, use_wan
         )
         advice = self._advice(
-            factors, uplink_ratio, effective_daily_gb, use_wan, class_coverage, classified_share
+            factors, uplink_ratio, effective_daily_gb, use_wan, class_coverage, classified_share, bounded
         )
 
         if score < 25:
@@ -424,7 +445,7 @@ class RiskEngine:
         else:
             band = "很高（>65%）"
 
-        return {
+        report = {
             "iface": iface,
             "score": score,
             "level": level_key,
@@ -470,8 +491,59 @@ class RiskEngine:
                 "current_rx_bps": float((live or {}).get("rx_bps") or 0),
             },
         }
+        if bounded and _basis is None:
+            upper = self.evaluate(iface, self._public_with_unknown(stats), live, _basis="wan")
+            report["score_upper"] = upper["score"]
+            report["level_upper"] = upper["level"]
+            report["level_label_upper"] = upper["level_label"]
+            report["level_color_upper"] = upper["level_color"]
+            report["probability_band_upper"] = upper["probability_band"]
+            report["summary_upper"] = upper["summary"]
+            report["basis"]["bounded"] = True
+            report["basis"]["upper_mode"] = "total"
+            report["metrics"]["risk_lower_score"] = report["score"]
+            report["metrics"]["risk_upper_score"] = upper["score"]
+            report["metrics"]["unknown_upload_bytes"] = max(
+                0,
+                int(last7_total.get("tx_bytes") or 0)
+                - int((wan.get("last7") or {}).get("tx_bytes") or 0)
+                - int((wan.get("last7") or {}).get("tx_lan_bytes") or 0),
+            )
+        return report
 
     # --------------------------------------------------------------- helpers
+    @staticmethod
+    def _public_with_unknown(stats: dict) -> dict:
+        """把未识别流量全部并入公网，得到“盲区全为公网”的上限口径。"""
+        out = copy.deepcopy(stats)
+        wan = out.get("wan") or {}
+        if not wan:
+            return out
+        for period in ("today", "month", "last30", "last7"):
+            total = out.get(period) or {}
+            known = wan.get(period) or {}
+            known_tx = int(known.get("tx_bytes") or 0) + int(known.get("tx_lan_bytes") or 0)
+            known_rx = int(known.get("rx_bytes") or 0) + int(known.get("rx_lan_bytes") or 0)
+            unknown_tx = max(0, int(total.get("tx_bytes") or 0) - known_tx)
+            unknown_rx = max(0, int(total.get("rx_bytes") or 0) - known_rx)
+            known["tx_bytes"] = int(known.get("tx_bytes") or 0) + unknown_tx
+            known["rx_bytes"] = int(known.get("rx_bytes") or 0) + unknown_rx
+            wan[period] = known
+        # 未识别的分钟/持续/夜间/并发也按公网计入
+        total7 = out.get("last7") or {}
+        wan7 = wan.get("last7") or {}
+        wan7["minutes"] = max(int(wan7.get("minutes") or 0), int(total7.get("minutes") or 0))
+        wan7["sustained_minutes"] = max(int(wan7.get("sustained_minutes") or 0), int(total7.get("sustained_minutes") or 0))
+        wan7["night_tx_bytes"] = max(int(wan7.get("night_tx_bytes") or 0), int(total7.get("night_tx_bytes") or 0))
+        wan7["night_tx_total"] = max(int(wan7.get("night_tx_total") or 0), int(total7.get("night_tx_total") or 0))
+        out["conns_wan_p95"] = max(int(out.get("conns_wan_p95") or 0), int(out.get("conns_p95") or 0))
+        out["peers_wan_p95"] = max(int(out.get("peers_wan_p95") or 0), int(out.get("peers_p95") or 0))
+        out["class_coverage"] = 1.0
+        out["classified_share"] = 1.0
+        out["upload_classified_share"] = 1.0
+        out["download_classified_share"] = 1.0
+        return out
+
     @staticmethod
     def _summary(score, level_label, top_names, ratio, daily_gb, use_wan=True) -> str:
         scope = "公网" if use_wan else ""
@@ -498,10 +570,15 @@ class RiskEngine:
         )
 
     @staticmethod
-    def _advice(factors, ratio, daily_gb, use_wan=True, class_coverage=0.0, classified_share=0.0) -> list:
+    def _advice(factors, ratio, daily_gb, use_wan=True, class_coverage=0.0, classified_share=0.0, bounded=False) -> list:
         advice = []
         by_key = {f["key"]: f for f in factors}
-        if use_wan:
+        if use_wan and bounded:
+            advice.append(
+                "分类覆盖不足：主评分只计入已识别的公网流量，未识别流量未计入；"
+                "请同时查看“分类盲区上限”，它按未识别全为公网计算。"
+            )
+        elif use_wan:
             advice.append("本次评估只统计与公网对端交换的流量，内网传输（NAS 备份、局域网播放等）已排除。")
         elif class_coverage > 0 and classified_share < 0.6:
             advice.append(

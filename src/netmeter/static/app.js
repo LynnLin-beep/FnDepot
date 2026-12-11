@@ -661,6 +661,13 @@
     $("#riskSummary").textContent = risk.summary || "等待数据…";
     $("#riskConfidence").textContent = risk.confidence_label || "—";
     $("#riskProbability").textContent = `参考判定概率：${risk.probability_band || "—"}`;
+    const upper = Number(risk.score_upper);
+    const upperEl = $("#riskUpper");
+    if (upperEl) {
+      const bounded = Boolean(risk.basis && risk.basis.bounded) && Number.isFinite(upper);
+      upperEl.hidden = !bounded;
+      if (bounded) upperEl.textContent = `分类盲区上限：${upper.toFixed(1)}（未识别全为公网）`;
+    }
 
     const factors = (risk.factors || []).slice().sort((a, b) => b.points - a.points).slice(0, 3);
     $("#riskTopFactors").innerHTML = factors.length
@@ -690,13 +697,20 @@
     lvl.style.borderColor = color + "44";
     $("#riskSummaryBig").textContent = risk.summary || "—";
     $("#riskProbabilityBig").textContent = `参考判定概率：${risk.probability_band || "—"}`;
+    const upperBig = Number(risk.score_upper);
+    const upperBigEl = $("#riskUpperBig");
+    if (upperBigEl) {
+      const bounded = Boolean(risk.basis && risk.basis.bounded) && Number.isFinite(upperBig);
+      upperBigEl.hidden = !bounded;
+      if (bounded) upperBigEl.textContent = `分类盲区上限：${upperBig.toFixed(1)}（若未识别流量全部为公网，风险上限）`;
+    }
     $("#riskConfidenceBig").textContent = risk.confidence_label || "—";
     $("#riskDisclaimer").textContent = risk.disclaimer || "";
     const basis = risk.basis || {};
     if (basis.note) {
       const coverage = Number(basis.class_coverage || 0) * 100;
       const classified = Number(basis.classified_share || 0) * 100;
-      const scopeText = basis.mode === "wan" ? "公网上行" : "网卡全量上行";
+      const scopeText = basis.bounded ? "已识别公网上行（未识别未计入）" : basis.mode === "wan" ? "公网上行" : "网卡全量上行";
       $("#riskBasis").textContent =
         `评估口径：${scopeText} · 分类覆盖 ${coverage.toFixed(0)}% · 已分类流量占比 ${classified.toFixed(0)}%。${basis.note}`;
     } else {

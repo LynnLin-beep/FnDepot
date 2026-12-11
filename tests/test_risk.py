@@ -237,3 +237,20 @@ class RiskEngineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoundedRiskTests(unittest.TestCase):
+    def test_low_coverage_uses_public_and_unknown_upper(self):
+        engine = default_engine()
+        stats = make_stats(45, 1200, 0.55, 0.5, 400, 200, 0.3, wan_share=0.03)
+        # 模拟大量容器/UDP 未识别：已识别份额只有 3%
+        stats["class_coverage"] = 0.05
+        stats["classified_share"] = 0.05
+        stats["upload_classified_share"] = 0.03
+        stats["download_classified_share"] = 0.08
+        report = engine.evaluate("eth0", stats)
+        self.assertEqual(report["basis"]["mode"], "wan")
+        self.assertTrue(report["basis"].get("bounded"))
+        self.assertGreaterEqual(report["score_upper"], report["score"])
+        self.assertIn("未识别流量未计入", report["basis"]["note"])
+        self.assertIn("全部视为公网", report["basis"]["note"])

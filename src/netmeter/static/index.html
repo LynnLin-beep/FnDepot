@@ -99,7 +99,7 @@
 
     <article class="panel risk-card" id="riskCard">
       <header class="panel-head">
-        <div><h2>PCDN 风险</h2><p id="riskMeta">优先按公网上行占比、总量、持续时长与并发连接估算；无法分类时回退网卡全量</p></div>
+        <div><h2>PCDN 风险</h2><p id="riskMeta">优先按公网上行占比、总量、持续时长与并发连接估算；分类不足时给出公网下限与全量上限</p></div>
         <span class="conf-pill" id="riskConfidence">—</span>
       </header>
       <div class="gauge-row">
@@ -114,6 +114,7 @@
           <span class="risk-level" id="riskLevel">等待数据</span>
           <p id="riskSummary">采集一段时间后给出评估。</p>
           <span class="prob" id="riskProbability">参考判定概率：—</span>
+          <span class="prob" id="riskUpper" hidden>分类盲区上限：—</span>
         </div>
       </div>
       <ul class="risk-factors compact" id="riskTopFactors"></ul>
@@ -377,6 +378,7 @@
         <div class="hero-title"><span class="risk-level lg" id="riskLevelBig">等待数据</span><span class="conf-pill" id="riskConfidenceBig">—</span></div>
         <p class="risk-summary" id="riskSummaryBig">—</p>
         <p class="risk-prob" id="riskProbabilityBig">参考判定概率：—</p>
+        <p class="risk-prob" id="riskUpperBig" hidden>分类盲区上限：—</p>
         <p class="basis-note" id="riskBasis">—</p>
         <p class="risk-disclaimer" id="riskDisclaimer"></p>
       </div>
