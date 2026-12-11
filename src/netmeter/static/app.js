@@ -486,6 +486,7 @@
         : `${info ? info.state : ""}${virtualNote} · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
     }
     $("#aboutVersion").textContent = data.version;
+    updateClassNote();
     $("#aboutDataDir").textContent = data.data_dir;
     $("#aboutDb").textContent = `${data.db.minute_rows} 条分钟记录 · ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
     $("#aboutSampling").textContent = ok
@@ -1008,6 +1009,23 @@
     $("#dailyStats").classList.toggle("scope-lan", scope === "lan");
   }
 
+  function updateClassNote() {
+    const note = $("#classNote");
+    if (!note) return;
+    const base = "总量取自物理网卡计数器，完整；未识别只影响公网/内网拆分，不影响总出入口。未识别 = UDP/QUIC、采样间隔内建立又关闭的短连接、Docker/虚拟机独立网络命名空间流量，以及链路层开销。";
+    const totals = state.rangeData && state.rangeData.totals;
+    let coverage = "";
+    if (totals && Number(totals.tx_bytes) > 0) {
+      const classified = (Number(totals.tx_wan_bytes) || 0) + (Number(totals.tx_lan_bytes) || 0);
+      coverage = ` 当前上行分类覆盖 ${fmtPct(classified / totals.tx_bytes)}。`;
+    }
+    const virtual = (state.status && state.status.interfaces || []).filter((i) => i.virtual);
+    const hasContainer = virtual.some((i) => /^(docker|br-|veth)/.test(i.name));
+    note.textContent = base + coverage + (hasContainer
+      ? " 检测到 Docker/网桥：容器内连接在独立 netns，主机 ss 看不到，未识别会偏高；将 PCDN 改为 host 网络可改善分类。"
+      : "");
+  }
+
   function renderMonthly(data) {
     state.monthlyData = data;
     const rows = data.rows || [];
@@ -1419,6 +1437,7 @@
     try {
       const data = await api(`/api/range?${ifaceQuery()}&start=${start}&end=${end}`);
       renderRange(data);
+      updateClassNote();
     } finally {
       $("#rangeStats").classList.remove("loading");
     }

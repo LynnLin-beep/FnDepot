@@ -184,7 +184,7 @@
       <div class="stat"><span>上行占比</span><strong id="rangeRatio">—</strong><small id="rangeRatioSub">—</small><small id="rangeRatioSplit">—</small></div>
       <div class="stat"><span>峰值上行</span><strong id="rangePeak">—</strong><small id="rangePeakSub">—</small></div>
     </div>
-    <p class="class-note" id="classNote">未识别 = UDP/QUIC、采样间隔内建立又关闭的短连接、Docker/虚拟机独立网络命名空间流量，以及链路层开销；当前只能对 TCP established 连接做字节分类。</p>
+    <p class="class-note" id="classNote">总量取自物理网卡计数器，完整；未识别只影响公网/内网拆分，不影响总出入口。未识别 = UDP/QUIC、采样间隔内建立又关闭的短连接、Docker/虚拟机独立网络命名空间流量，以及链路层开销。</p>
 
     <article class="panel">
       <header class="panel-head">

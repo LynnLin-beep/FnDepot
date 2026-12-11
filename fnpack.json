@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.3.1": {
+          "changelog": "补充宿主机出入口总量口径、上行分类覆盖率与 Docker/网桥未识别提示。",
+          "updated_at": "2026-12-12T01:10:07+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.3.1.fpk",
+              "sha256": "c77595ed8443ffa368310ae3b898b2d27067c8244a556a7c22cdf37fe7c84c26",
+              "size": 141688
+            }
+          }
+        },
         "1.3.0": {
           "changelog": "新增全部物理网卡（总计）/指定单网卡切换；虚拟网卡标注并补充未识别统计口径说明。",
           "updated_at": "2026-12-11T23:19:20+08:00",
