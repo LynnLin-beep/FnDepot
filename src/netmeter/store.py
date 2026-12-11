@@ -19,6 +19,8 @@ import threading
 import time
 from pathlib import Path
 
+ALL_IFACE = "all"
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS raw (
     ts       INTEGER NOT NULL,
@@ -399,16 +401,24 @@ class Store:
         conn.commit()
 
     # ------------------------------------------------------------------ read
+    @staticmethod
+    def _iface_clause(iface: str, column: str = "iface"):
+        """返回 (SQL 条件, 参数)。all 表示汇总所有已采样网卡。"""
+        if str(iface or "") == ALL_IFACE:
+            return "1=1", []
+        return "%s=?" % column, [iface]
+
     def totals(self, iface: str, start: int, end: int) -> dict:
+        where, wargs = self._iface_clause(iface, "m.iface")
         row = self._conn().execute(
             "SELECT COALESCE(SUM(m.rx),0) rx, COALESCE(SUM(m.tx),0) tx,"
             " COALESCE(MAX(m.peak_rx),0) peak_rx, COALESCE(MAX(m.peak_tx),0) peak_tx,"
             " COALESCE(SUM(c.rx_lan),0) rx_lan, COALESCE(SUM(c.tx_lan),0) tx_lan,"
             " COALESCE(SUM(c.rx_wan),0) rx_wan, COALESCE(SUM(c.tx_wan),0) tx_wan,"
-            " COUNT(*) n"
+            " COUNT(DISTINCT m.ts) n"
             " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
-            " WHERE m.iface=? AND m.ts>=? AND m.ts<?",
-            (iface, int(start), int(end)),
+            " WHERE " + where + " AND m.ts>=? AND m.ts<?",
+            (*wargs, int(start), int(end)),
         ).fetchone()
         rx = int(row["rx"])
         tx = int(row["tx"])
@@ -432,14 +442,15 @@ class Store:
 
     def series(self, iface: str, start: int, end: int, bucket: int) -> list:
         bucket = max(60, int(bucket))
+        where, wargs = self._iface_clause(iface, "m.iface")
         rows = self._conn().execute(
             "SELECT (m.ts/?)*? AS t, SUM(m.rx) rx, SUM(m.tx) tx,"
             " MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx,"
             " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
             " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
             " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
-            " WHERE m.iface=? AND m.ts>=? AND m.ts<? GROUP BY t ORDER BY t",
-            (bucket, bucket, iface, int(start), int(end)),
+            " WHERE " + where + " AND m.ts>=? AND m.ts<? GROUP BY t ORDER BY t",
+            (bucket, bucket, *wargs, int(start), int(end)),
         ).fetchall()
         out = []
         for r in rows:
@@ -469,18 +480,19 @@ class Store:
     def daily(self, iface: str, days: int = 30, until: int | None = None) -> list:
         end = local_midnight(until) + 86400
         start = end - 86400 * max(1, int(days))
+        where, wargs = self._iface_clause(iface, "m.iface")
         rows = self._conn().execute(
             "SELECT strftime('%Y-%m-%d', m.ts, 'unixepoch', 'localtime') d,"
             " SUM(m.rx) rx, SUM(m.tx) tx, MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx,"
-            " COUNT(*) n,"
+            " COUNT(DISTINCT m.ts) n,"
             " SUM(CASE WHEN CAST(strftime('%H', m.ts, 'unixepoch', 'localtime') AS INTEGER) < 6"
             "     THEN m.tx ELSE 0 END) night_tx,"
             " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
             " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
             " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
-            " WHERE m.iface=? AND m.ts>=? AND m.ts<?"
+            " WHERE " + where + " AND m.ts>=? AND m.ts<?"
             " GROUP BY d ORDER BY d",
-            (iface, start, end),
+            (*wargs, start, end),
         ).fetchall()
         out = []
         for r in rows:
@@ -521,15 +533,16 @@ class Store:
                 month = 12
                 year -= 1
         start = int(time.mktime((year, month, 1, 0, 0, 0, 0, 0, -1)))
+        where, wargs = self._iface_clause(iface, "m.iface")
         rows = self._conn().execute(
             "SELECT strftime('%Y-%m', m.ts, 'unixepoch', 'localtime') mo,"
-            " SUM(m.rx) rx, SUM(m.tx) tx, MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx, COUNT(*) n,"
+            " SUM(m.rx) rx, SUM(m.tx) tx, MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx, COUNT(DISTINCT m.ts) n,"
             " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
             " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
             " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
-            " WHERE m.iface=? AND m.ts>=? AND m.ts<?"
+            " WHERE " + where + " AND m.ts>=? AND m.ts<?"
             " GROUP BY mo ORDER BY mo",
-            (iface, start, now + 86400),
+            (*wargs, start, now + 86400),
         ).fetchall()
         out = []
         for r in rows:
@@ -651,10 +664,11 @@ class Store:
         ]
 
     def recent_samples(self, iface: str, limit: int = 180) -> list:
+        where, wargs = self._iface_clause(iface, "iface")
         rows = self._conn().execute(
-            "SELECT ts, rx, tx, rx_pps, tx_pps FROM raw WHERE iface=?"
-            " ORDER BY ts DESC LIMIT ?",
-            (iface, int(limit)),
+            "SELECT ts, SUM(rx) rx, SUM(tx) tx, SUM(rx_pps) rx_pps, SUM(tx_pps) tx_pps"
+            " FROM raw WHERE " + where + " GROUP BY ts ORDER BY ts DESC LIMIT ?",
+            (*wargs, int(limit)),
         ).fetchall()
         out = [
             {
@@ -676,6 +690,7 @@ class Store:
         week = now - 7 * 86400
         month30 = now - 30 * 86400
         conn = self._conn()
+        where, wargs = self._iface_clause(iface)
 
         def one(sql, args):
             row = conn.execute(sql, args).fetchone()
@@ -683,75 +698,77 @@ class Store:
 
         today_row = one(
             "SELECT COALESCE(SUM(rx),0) rx, COALESCE(SUM(tx),0) tx,"
-            " COALESCE(MAX(peak_tx),0) ptx FROM minute WHERE iface=? AND ts>=?",
-            (iface, today),
+            " COALESCE(MAX(peak_tx),0) ptx FROM minute WHERE " + where + " AND ts>=?",
+            (*wargs, today),
         )
         month_row = one(
             "SELECT COALESCE(SUM(rx),0) rx, COALESCE(SUM(tx),0) tx FROM minute"
-            " WHERE iface=? AND ts>=?",
-            (iface, month),
+            " WHERE " + where + " AND ts>=?",
+            (*wargs, month),
         )
         last30_row = one(
             "SELECT COALESCE(SUM(rx),0) rx, COALESCE(SUM(tx),0) tx,"
             " COUNT(DISTINCT strftime('%Y-%m-%d', ts, 'unixepoch', 'localtime')) days"
-            " FROM minute WHERE iface=? AND ts>=?",
-            (iface, month30),
+            " FROM minute WHERE " + where + " AND ts>=?",
+            (*wargs, month30),
         )
         week_row = one(
-            "SELECT COALESCE(SUM(rx),0) rx, COALESCE(SUM(tx),0) tx, COUNT(*) n"
-            " FROM minute WHERE iface=? AND ts>=?",
-            (iface, week),
+            "SELECT COALESCE(SUM(rx),0) rx, COALESCE(SUM(tx),0) tx, COUNT(DISTINCT ts) n"
+            " FROM minute WHERE " + where + " AND ts>=?",
+            (*wargs, week),
         )
         sustained_row = one(
-            "SELECT COUNT(*) c FROM minute WHERE iface=? AND ts>=? AND tx >= ? * 60.0",
-            (iface, week, float(sustained_bps)),
+            "SELECT COUNT(*) c FROM (SELECT ts FROM minute WHERE " + where
+            + " AND ts>=? GROUP BY ts HAVING SUM(tx) >= ? * 60.0)",
+            (*wargs, week, float(sustained_bps)),
         )
         night_row = one(
             "SELECT COALESCE(SUM(CASE WHEN CAST(strftime('%H', ts, 'unixepoch', 'localtime')"
             " AS INTEGER) < 6 THEN tx ELSE 0 END),0) night_tx,"
-            " COALESCE(SUM(tx),0) tx FROM minute WHERE iface=? AND ts>=?",
-            (iface, week),
+            " COALESCE(SUM(tx),0) tx FROM minute WHERE " + where + " AND ts>=?",
+            (*wargs, week),
         )
         wan_today_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx"
-            " FROM class_minute WHERE iface=? AND ts>=?",
-            (iface, today),
+            " FROM class_minute WHERE " + where + " AND ts>=?",
+            (*wargs, today),
         )
         wan_month_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx"
-            " FROM class_minute WHERE iface=? AND ts>=?",
-            (iface, month),
+            " FROM class_minute WHERE " + where + " AND ts>=?",
+            (*wargs, month),
         )
         wan_30_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx,"
             " COUNT(DISTINCT strftime('%Y-%m-%d', ts, 'unixepoch', 'localtime')) days"
-            " FROM class_minute WHERE iface=? AND ts>=?",
-            (iface, month30),
+            " FROM class_minute WHERE " + where + " AND ts>=?",
+            (*wargs, month30),
         )
         class_week_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx,"
-            " COALESCE(SUM(rx_lan),0) rxl, COALESCE(SUM(tx_lan),0) txl, COUNT(*) n"
-            " FROM class_minute WHERE iface=? AND ts>=?",
-            (iface, week),
+            " COALESCE(SUM(rx_lan),0) rxl, COALESCE(SUM(tx_lan),0) txl, COUNT(DISTINCT ts) n"
+            " FROM class_minute WHERE " + where + " AND ts>=?",
+            (*wargs, week),
         )
         wan_sustained_row = one(
-            "SELECT COUNT(*) c FROM class_minute WHERE iface=? AND ts>=? AND tx_wan >= ? * 60.0",
-            (iface, week, float(sustained_bps)),
+            "SELECT COUNT(*) c FROM (SELECT ts FROM class_minute WHERE " + where
+            + " AND ts>=? GROUP BY ts HAVING SUM(tx_wan) >= ? * 60.0)",
+            (*wargs, week, float(sustained_bps)),
         )
         wan_night_row = one(
             "SELECT COALESCE(SUM(CASE WHEN CAST(strftime('%H', ts, 'unixepoch', 'localtime')"
             " AS INTEGER) < 6 THEN tx_wan ELSE 0 END),0) night_tx,"
-            " COALESCE(SUM(tx_wan),0) tx FROM class_minute WHERE iface=? AND ts>=?",
-            (iface, week),
+            " COALESCE(SUM(tx_wan),0) tx FROM class_minute WHERE " + where + " AND ts>=?",
+            (*wargs, week),
         )
         class_total_row = one(
-            "SELECT COUNT(*) n FROM class_minute WHERE iface=?",
-            (iface,),
+            "SELECT COUNT(DISTINCT ts) n FROM class_minute WHERE " + where,
+            wargs,
         )
 
         total_row = one(
-            "SELECT COUNT(*) n, MIN(ts) first, MAX(ts) last FROM minute WHERE iface=?",
-            (iface,),
+            "SELECT COUNT(DISTINCT ts) n, MIN(ts) first, MAX(ts) last FROM minute WHERE " + where,
+            wargs,
         )
 
         # 95 分位并发连接/对端数（近 7 天）
@@ -874,10 +891,17 @@ class Store:
 
     def risk_history(self, iface: str, hours: int = 72) -> list:
         since = int(time.time()) - int(hours) * 3600
-        rows = self._conn().execute(
-            "SELECT ts, score, level FROM risk_hour WHERE iface=? AND ts>=? ORDER BY ts",
-            (iface, since),
-        ).fetchall()
+        if str(iface or "") == ALL_IFACE:
+            rows = self._conn().execute(
+                "SELECT ts, MAX(score) score, level FROM risk_hour WHERE ts>=?"
+                " GROUP BY ts ORDER BY ts",
+                (since,),
+            ).fetchall()
+        else:
+            rows = self._conn().execute(
+                "SELECT ts, score, level FROM risk_hour WHERE iface=? AND ts>=? ORDER BY ts",
+                (iface, since),
+            ).fetchall()
         return [
             {"ts": int(r["ts"]), "score": float(r["score"]), "level": r["level"]} for r in rows
         ]

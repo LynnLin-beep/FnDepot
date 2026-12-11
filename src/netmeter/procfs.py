@@ -136,7 +136,7 @@ def iface_speed_mbps(name: str):
     return None
 
 
-def list_ifaces() -> list:
+def list_ifaces(prefixes=None) -> list:
     names = []
     try:
         names = sorted(os.listdir(str(SYS_NET)))
@@ -157,6 +157,7 @@ def list_ifaces() -> list:
                 "ipv6": ipv6,
                 "state": iface_state(name),
                 "speed_mbps": iface_speed_mbps(name),
+                "virtual": is_virtual(name, prefixes or []),
             }
         )
     return out

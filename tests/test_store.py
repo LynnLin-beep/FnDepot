@@ -92,6 +92,20 @@ class StoreTests(unittest.TestCase):
         self.assertRegex(monthly[-1]["month"], r"^\d{4}-\d{2}$")
         self.assertGreaterEqual(sum(m["tx_bytes"] for m in monthly), 180 * 10 * 1024 * 1024)
 
+    def test_all_ifaces_aggregate(self):
+        start, end = seed_minutes(self.store, iface="eth0", minutes=60, tx_per_min=10 * 1024 * 1024)
+        seed_minutes(self.store, iface="eth1", minutes=60, tx_per_min=20 * 1024 * 1024)
+        totals = self.store.totals("all", start, end + 60)
+        self.assertEqual(totals["tx_bytes"], 60 * 30 * 1024 * 1024)
+        self.assertEqual(totals["minutes"], 60)
+        daily = self.store.daily("all", 7)
+        self.assertEqual(daily[0]["tx_bytes"], 60 * 30 * 1024 * 1024)
+        monthly = self.store.monthly("all", 3)
+        self.assertEqual(sum(row["tx_bytes"] for row in monthly), 60 * 30 * 1024 * 1024)
+        stats = self.store.risk_stats("all", sustained_bps=100000)
+        self.assertEqual(stats["last7"]["minutes"], 60)
+        self.assertEqual(stats["last7"]["sustained_minutes"], 60)
+
     def test_risk_stats(self):
         start, end = seed_minutes(self.store, minutes=120)
         stats = self.store.risk_stats("eth0", int(time.time()), sustained_bps=100_000)

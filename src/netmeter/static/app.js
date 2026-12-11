@@ -454,23 +454,36 @@
 
     const select = $("#ifaceSelect");
     const current = state.iface || data.iface;
-    const names = data.interfaces.map((i) => i.name);
-    select.innerHTML = data.interfaces
-      .map((i) => {
-        const tag = i.state === "up" || i.ipv4 || i.ipv6 ? "" : "（未连接）";
-        const ip = i.ipv4 ? ` · ${i.ipv4}` : i.ipv6 ? ` · ${i.ipv6}` : "";
-        return `<option value="${escapeHtml(i.name)}">${escapeHtml(i.name + ip + tag)}</option>`;
-      })
-      .join("");
+    const allLabel = "全部物理网卡（总计）";
+    const shown = data.interfaces
+      .slice()
+      .sort((a, b) => Number(Boolean(a.virtual)) - Number(Boolean(b.virtual)));
+    const names = ["all"].concat(shown.map((i) => i.name));
+    select.innerHTML =
+      `<option value="all">${allLabel}</option>` +
+      shown
+        .map((i) => {
+          const stateTag = i.state === "up" || i.ipv4 || i.ipv6 ? "" : "（未连接）";
+          const virtualTag = i.virtual ? "（虚拟网卡）" : "";
+          const ip = i.ipv4 ? ` · ${i.ipv4}` : i.ipv6 ? ` · ${i.ipv6}` : "";
+          return `<option value="${escapeHtml(i.name)}">${escapeHtml(i.name + ip + virtualTag + stateTag)}</option>`;
+        })
+        .join("");
     if (names.includes(current)) select.value = current;
     else if (names.includes(data.iface)) select.value = data.iface;
+    else select.value = "all";
 
-    $("#liveFootLeft").textContent = `${current || "—"} · 每 ${data.sample_interval} 秒采样 · 端口统计${data.ports_enabled ? "开" : "关"}`;
-    const info = data.interfaces.find((i) => i.name === current);
+    const currentLabel = current === "all" ? allLabel : current || "—";
+    $("#liveFootLeft").textContent = `${currentLabel} · 每 ${data.sample_interval} 秒采样 · 端口统计${data.ports_enabled ? "开" : "关"}`;
+    const info = current === "all" ? null : data.interfaces.find((i) => i.name === current);
     if (info && info.speed_mbps) {
-      $("#liveFootRight").textContent = `${info.state} · 链路 ${Math.round(info.speed_mbps)} Mbps · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
+      const virtualNote = info.virtual ? " · 虚拟网卡，容器/VM 流量可能未识别" : "";
+      $("#liveFootRight").textContent = `${info.state} · 链路 ${Math.round(info.speed_mbps)} Mbps${virtualNote} · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
     } else {
-      $("#liveFootRight").textContent = `数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
+      const virtualNote = info && info.virtual ? " · 虚拟网卡，容器/VM 流量可能未识别" : "";
+      $("#liveFootRight").textContent = current === "all"
+        ? `全部物理网卡汇总 · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`
+        : `${info ? info.state : ""}${virtualNote} · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
     }
     $("#aboutVersion").textContent = data.version;
     $("#aboutDataDir").textContent = data.data_dir;
@@ -1078,10 +1091,14 @@
     state.ports = data;
     const range = data.range || [];
     renderPortsLive(data.live || []);
-    $("#portsLiveMeta").textContent = `${fmtNum(data.conns)} 并发连接 · ${fmtNum(data.peers)} 个对端`;
+    $("#portsLiveMeta").textContent = state.iface === "all"
+      ? "全部网卡模式不提供实时端口明细，请选择单网卡查看"
+      : `${fmtNum(data.conns)} 并发连接 · ${fmtNum(data.peers)} 个对端`;
     $("#portsNote").textContent = data.ss_error
       ? `端口级统计不可用：${data.ss_error}`
-      : "端口速率来自 ss 的 tcp_info 差值；公网/内网按对端 IP 归类，仅覆盖 TCP established 连接。";
+      : state.iface === "all"
+        ? "端口速率来自 ss 的 tcp_info 差值；全部网卡模式下下方为全局端口历史，实时端口明细需选择单网卡。"
+        : "端口速率来自 ss 的 tcp_info 差值；公网/内网按对端 IP 归类，仅覆盖 TCP established 连接。";
     $("#portsRange tbody").innerHTML = range.length
       ? range
           .map(

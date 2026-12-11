@@ -24,6 +24,7 @@ class WebApiTests(unittest.TestCase):
         cls.cfg = Config(Path(cls.tmp.name))
         cls.store = Store(Path(cls.tmp.name) / "netmeter.db")
         cls.seed_start, cls.seed_end = seed_minutes(cls.store, minutes=180)
+        seed_minutes(cls.store, iface="eth1", minutes=60, tx_per_min=20 * 1024 * 1024)
         cls.sampler = StubSampler(cls.store)
         cls.httpd, cls.app = make_server(cls.cfg, cls.store, cls.sampler, "127.0.0.1", 0)
         cls.port = cls.httpd.server_address[1]
@@ -141,6 +142,16 @@ class WebApiTests(unittest.TestCase):
             row["tx_bytes"],
         )
 
+    def test_all_iface_queries(self):
+        one = self.get("/api/range?iface=eth0&start=%d&end=%d" % (self.seed_start, self.seed_end))
+        two = self.get("/api/range?iface=eth1&start=%d&end=%d" % (self.seed_start, self.seed_end))
+        all_rows = self.get("/api/range?iface=all&start=%d&end=%d" % (self.seed_start, self.seed_end))
+        self.assertEqual(all_rows["totals"]["tx_bytes"], one["totals"]["tx_bytes"] + two["totals"]["tx_bytes"])
+        daily = self.get("/api/daily?iface=all&days=7")
+        monthly = self.get("/api/monthly?iface=all&months=12")
+        self.assertTrue(daily["rows"])
+        self.assertTrue(monthly["rows"])
+
     def test_monthly_split_markup(self):
         status, page, _ = self.get("/", raw=True)
         self.assertEqual(status, 200)
@@ -153,6 +164,8 @@ class WebApiTests(unittest.TestCase):
         js = script.decode("utf-8")
         self.assertIn("splitRowsText", js)
         self.assertIn("total-row", js)
+        self.assertIn("全部物理网卡（总计）", js)
+        self.assertIn("classNote", html)
 
     def test_risk(self):
         data = self.get("/api/risk?iface=eth0")

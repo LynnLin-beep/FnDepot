@@ -11,6 +11,8 @@ from . import procfs
 from .risk import RiskEngine
 from .sockets import PortTracker, collect_sockets, ss_available
 
+ALL_IFACE = "all"
+
 
 class Sampler(threading.Thread):
     def __init__(self, cfg, store, logger=None) -> None:
@@ -69,12 +71,46 @@ class Sampler(threading.Thread):
                 return name
         return names[0] if names else ""
 
+    def _aggregate_latest(self):
+        items = list(self._latest.values())
+        if not items:
+            return None
+        keys = ("rx_bps", "tx_bps", "rx_pps", "tx_pps", "rx_lan_bps", "rx_wan_bps", "tx_lan_bps", "tx_wan_bps")
+        out = {k: sum(float(item.get(k) or 0) for item in items) for k in keys}
+        out.update({
+            "ts": max(int(item.get("ts") or 0) for item in items),
+            "iface": ALL_IFACE,
+            "class_available": any(bool(item.get("class_available")) for item in items),
+        })
+        return out
+
+    def _aggregate_series(self):
+        merged = {}
+        for series in self._series.values():
+            for point in series:
+                ts = int(point.get("ts") or 0)
+                target = merged.setdefault(ts, {
+                    "ts": ts, "rx_bps": 0.0, "tx_bps": 0.0,
+                    "rx_lan_bps": 0.0, "rx_wan_bps": 0.0,
+                    "tx_lan_bps": 0.0, "tx_wan_bps": 0.0,
+                    "class_available": False,
+                })
+                for key in ("rx_bps", "tx_bps", "rx_lan_bps", "rx_wan_bps", "tx_lan_bps", "tx_wan_bps"):
+                    target[key] += float(point.get(key) or 0)
+                target["class_available"] = target["class_available"] or bool(point.get("class_available"))
+        return [merged[k] for k in sorted(merged)]
+
     def snapshot(self, iface: str | None = None) -> dict:
         with self._lock:
             iface = iface or self.selected_iface()
-            series = list(self._series.get(iface, []))[-240:]
-            latest = self._latest.get(iface)
-            ports = [dict(p) for p in self._ports]
+            if str(iface) == ALL_IFACE:
+                latest = self._aggregate_latest()
+                series = self._aggregate_series()[-240:]
+                ports = []
+            else:
+                series = list(self._series.get(iface, []))[-240:]
+                latest = self._latest.get(iface)
+                ports = [dict(p) for p in self._ports]
             return {
                 "iface": iface,
                 "latest": dict(latest) if latest else None,
@@ -351,7 +387,7 @@ class Sampler(threading.Thread):
             return
         self._last_meta = now
         try:
-            self._ifaces = procfs.list_ifaces()
+            self._ifaces = procfs.list_ifaces(self.cfg.get("exclude_iface_prefixes") or [])
         except Exception:  # noqa: BLE001
             self._ifaces = []
         mapping = {}
@@ -382,13 +418,23 @@ class Sampler(threading.Thread):
         sustained_bps = float(risk_cfg.get("sustained_tx_mbps", 8.0)) * 1e6 / 8.0
         stats = self.store.risk_stats(iface, int(time.time()), sustained_bps)
         with self._lock:
-            live = {
-                "ports": [dict(p) for p in self._ports],
-                "conns": self._conns,
-                "peers": self._peers,
-                "tx_bps": (self._latest.get(iface) or {}).get("tx_bps", 0),
-                "rx_bps": (self._latest.get(iface) or {}).get("rx_bps", 0),
-            }
+            if str(iface) == ALL_IFACE:
+                latest = self._aggregate_latest() or {}
+                live = {
+                    "ports": [],
+                    "conns": self._conns,
+                    "peers": self._peers,
+                    "tx_bps": latest.get("tx_bps", 0),
+                    "rx_bps": latest.get("rx_bps", 0),
+                }
+            else:
+                live = {
+                    "ports": [dict(p) for p in self._ports],
+                    "conns": self._conns,
+                    "peers": self._peers,
+                    "tx_bps": (self._latest.get(iface) or {}).get("tx_bps", 0),
+                    "rx_bps": (self._latest.get(iface) or {}).get("rx_bps", 0),
+                }
         self._risk_engine.cfg = risk_cfg
         report = self._risk_engine.evaluate(iface, stats, live)
         report["_ts"] = time.time()
