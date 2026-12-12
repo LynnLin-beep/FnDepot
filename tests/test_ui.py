@@ -82,6 +82,9 @@ class UiStaticTests(unittest.TestCase):
             "/api/config",
             "/api/export.csv",
             "/api/port_range",
+            "/api/session",
+            "/api/login",
+            "/api/logout",
         }
         found = set(re.findall(r"`(/api/[a-z_.]+)|[\"'](/api/[a-z_.]+)", self.js))
         flat = {a or b for a, b in found}

@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import secrets
 import threading
 from pathlib import Path
 
@@ -109,7 +110,9 @@ class Config:
         self.path = self.dir / "config.json"
         self._lock = threading.RLock()
         self._data = copy.deepcopy(DEFAULT_CONFIG)
+        self.token_path = self.dir / "access_token"
         self.load()
+        self._ensure_token()
 
     # ------------------------------------------------------------------ io
     def load(self) -> dict:
@@ -124,6 +127,36 @@ class Config:
                 self._data = copy.deepcopy(DEFAULT_CONFIG)
             return self._data
 
+    # --------------------------------------------------------------- token
+    def _read_token_file(self) -> str:
+        try:
+            return self.token_path.read_text(encoding="utf-8").strip()
+        except OSError:
+            return ""
+
+    def _write_token_file(self, token: str) -> None:
+        if not token:
+            return
+        tmp = self.token_path.with_suffix(".tmp")
+        tmp.write_text(token, encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, self.token_path)
+        os.chmod(self.token_path, 0o600)
+
+    def _ensure_token(self) -> None:
+        """令牌优先取环境变量/文件；都没有时生成随机值，绝不保留空令牌。"""
+        env_token = os.environ.get("NETMETER_ACCESS_TOKEN", "").strip()
+        file_token = self._read_token_file()
+        current = str(self._data.get("token") or "").strip()
+        token = env_token or file_token or current
+        generated = False
+        if not token:
+            token = secrets.token_urlsafe(24)
+            generated = True
+        self._data["token"] = token
+        if generated or token != file_token:
+            self._write_token_file(token)
+
     def save(self, data: dict | None = None) -> None:
         with self._lock:
             if data is not None:
@@ -133,7 +166,10 @@ class Config:
                 json.dumps(self._data, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+            os.chmod(tmp, 0o600)
             os.replace(tmp, self.path)
+            os.chmod(self.path, 0o600)
+            self._write_token_file(str(self._data.get("token") or ""))
 
     # --------------------------------------------------------------- access
     def get(self, key: str, default=None):

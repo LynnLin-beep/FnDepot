@@ -6,4 +6,11 @@ VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
 LOG_FILE="${TRIM_TEMP_LOGFILE:-/tmp/netmeter-install.log}"
 mkdir -p "${VAR_DIR}" 2>/dev/null
 echo "$(date '+%Y-%m-%d %H:%M:%S') - 数据目录已准备：${VAR_DIR}" >> "${LOG_FILE}" 2>/dev/null
+# 安装/升级向导设置的访问令牌（不再允许空令牌）
+if [ -n "${wizard_access_token:-}" ]; then
+    umask 077
+    printf '%s' "${wizard_access_token}" > "${VAR_DIR}/access_token"
+    chmod 600 "${VAR_DIR}/access_token"
+fi
+
 exit 0

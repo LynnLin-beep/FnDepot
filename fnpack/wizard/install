@@ -1,0 +1,17 @@
+[
+  {
+    "stepTitle": "访问鉴权",
+    "items": [
+      {
+        "type": "password",
+        "field": "wizard_access_token",
+        "label": "访问令牌",
+        "helpText": "用于登录流量哨兵。至少 12 位，请妥善保存；忘记后可在应用数据目录的 access_token 文件中查看或重置。",
+        "rules": [
+          { "required": true, "message": "必须设置访问令牌" },
+          { "min": 12, "message": "访问令牌至少 12 位" }
+        ]
+      }
+    ]
+  }
+]

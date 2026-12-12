@@ -8,12 +8,13 @@ import io
 import json
 import mimetypes
 import os
+import threading
 import time
 import traceback
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__
 from .store import local_midnight, local_month_start
@@ -21,6 +22,14 @@ from .store import local_midnight, local_month_start
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 BUCKETS = (60, 300, 900, 1800, 3600, 10800, 21600, 43200, 86400)
+
+
+def public_config(cfg) -> dict:
+    """返回给浏览器的配置：不回传访问令牌。"""
+    data = cfg.snapshot()
+    data["token"] = ""
+    data["token_set"] = bool(str(cfg.get("token") or ""))
+    return data
 
 
 def auto_bucket(span: int) -> int:
@@ -58,6 +67,8 @@ class App:
         self.store = store
         self.sampler = sampler
         self.started_at = time.time()
+        self.login_failures = {}
+        self.login_lock = threading.Lock()
 
     # ------------------------------------------------------------------ data
     def iface(self, value=None) -> str:
@@ -358,14 +369,34 @@ class Handler(BaseHTTPRequestHandler):
     def _authorized(self, query: dict) -> bool:
         token = str(self.app.cfg.get("token") or "")
         if not token:
-            return True
+            return False
         given = (
             query.get("token")
             or self.headers.get("X-Auth-Token")
-            or self._cookies().get("netmeter_token")
+            or unquote(self._cookies().get("netmeter_token") or "")
             or ""
         )
         return bool(given) and hmac.compare_digest(str(given), token)
+
+    def _same_origin(self) -> bool:
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        parsed = urlparse(origin)
+        return bool(parsed.netloc) and parsed.netloc == (self.headers.get("Host") or "")
+
+    def _login_limited(self) -> bool:
+        ip = self.client_address[0]
+        now = time.time()
+        with self.app.login_lock:
+            attempts = [t for t in self.app.login_failures.get(ip, []) if now - t < 300]
+            self.app.login_failures[ip] = attempts
+            return len(attempts) >= 5
+
+    def _login_failed(self) -> None:
+        ip = self.client_address[0]
+        with self.app.login_lock:
+            self.app.login_failures.setdefault(ip, []).append(time.time())
 
     def _send(self, status: int, body: bytes, content_type: str, extra=None) -> None:
         self.send_response(status)
@@ -420,6 +451,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json({"ok": True, "version": __version__, "ts": int(time.time())})
             return
 
+        if path == "/api/session":
+            app = self.app
+            token = str(app.cfg.get("token") or "")
+            self.send_json({
+                "ok": True,
+                "version": __version__,
+                "authenticated": self._authorized(query),
+                "token_required": bool(token),
+            })
+            return
+
         if path.startswith("/api/"):
             if not self._authorized(query):
                 self.send_error_json(401, "缺少或错误的访问令牌")
@@ -432,7 +474,7 @@ class Handler(BaseHTTPRequestHandler):
             if token and query.get("token") and hmac.compare_digest(query["token"], token):
                 extra["Set-Cookie"] = (
                     "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
-                    % token
+                    % quote(token, safe="")
                 )
             self._serve_static("index.html", extra)
             return
@@ -520,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/config":
             self.send_json(
                 {
-                    "config": app.cfg.snapshot(),
+                    "config": public_config(app.cfg),
                     "data_dir": str(app.cfg.dir),
                     "version": __version__,
                     "ss_available": app.sampler.snapshot().get("ss_error") is None,
@@ -563,6 +605,31 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(400, "请求体不是合法 JSON")
             return
         query = self._query()
+        if path.startswith("/api/") and not self._same_origin():
+            self.send_error_json(403, "跨站请求被拒绝")
+            return
+        if path == "/api/login":
+            if self._login_limited():
+                self.send_error_json(429, "登录尝试过多，请 5 分钟后再试")
+                return
+            given = str(payload.get("token") or "")
+            token = str(self.app.cfg.get("token") or "")
+            if token and given and hmac.compare_digest(given, token):
+                with self.app.login_lock:
+                    self.app.login_failures.pop(self.client_address[0], None)
+                self.send_json({"ok": True}, extra={
+                    "Set-Cookie": "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
+                    % quote(token, safe="")
+                })
+            else:
+                self._login_failed()
+                self.send_error_json(401, "访问令牌不正确")
+            return
+        if path == "/api/logout":
+            self.send_json({"ok": True}, extra={
+                "Set-Cookie": "netmeter_token=; Path=/; Max-Age=0"
+            })
+            return
         if path.startswith("/api/") and not self._authorized(query):
             self.send_error_json(401, "缺少或错误的访问令牌")
             return
@@ -580,11 +647,11 @@ class Handler(BaseHTTPRequestHandler):
             if token:
                 extra["Set-Cookie"] = (
                     "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
-                    % token
+                    % quote(token, safe="")
                 )
             else:
                 extra["Set-Cookie"] = "netmeter_token=; Path=/; Max-Age=0"
-            self.send_json({"ok": True, "config": merged}, extra=extra)
+            self.send_json({"ok": True, "config": public_config(self.app.cfg)}, extra=extra)
             return
         if path == "/api/sample":
             self.app.sampler.wake()
@@ -666,8 +733,15 @@ def sanitize_config_patch(payload: dict) -> dict:
         raise ValueError("risk 必须是对象")
     if "alerts" in patch and not isinstance(patch["alerts"], dict):
         raise ValueError("alerts 必须是对象")
-    if "token" in patch and patch["token"] is None:
-        patch["token"] = ""
+    if "token" in patch:
+        value = str(patch.get("token") or "").strip()
+        if not value:
+            # 留空表示不修改，绝不允许清空成免密
+            patch.pop("token", None)
+        elif len(value) < 8:
+            raise ValueError("访问令牌至少 8 位")
+        else:
+            patch["token"] = value
     return patch
 
 

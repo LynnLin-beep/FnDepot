@@ -301,6 +301,11 @@ select option { background: #0b1324; }
 @keyframes modal-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .modal-head h3 { margin: 0; font-size: 15px; letter-spacing: 0.3px; }
+.login-card { max-width: 420px; width: 100%; }
+.login-hint { margin: 4px 0 16px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.login-error { margin: 10px 0 0; color: var(--bad); font-size: 12.5px; }
+.login-note { margin: 14px 0 0; color: var(--muted-2); font-size: 11.5px; line-height: 1.6; }
+.login-note code { color: var(--muted); }
 .modal-x {
   border: none; background: transparent; color: var(--muted); font-size: 22px; line-height: 1;
   width: 32px; height: 32px; border-radius: 9px; cursor: pointer; transition: all 0.15s;

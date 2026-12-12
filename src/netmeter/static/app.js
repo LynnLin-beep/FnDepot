@@ -192,6 +192,7 @@
   async function api(path) {
     const res = await fetch(path, { headers: { Accept: "application/json" } });
     if (!res.ok) {
+      if (res.status === 401) showLogin();
       let message = `请求失败（HTTP ${res.status}）`;
       try {
         const body = await res.json();
@@ -1511,7 +1512,7 @@
     form.elements["raw_retention_days"].value = cfg.raw_retention_days || 3;
     form.elements["minute_retention_days"].value = cfg.minute_retention_days || 400;
     form.elements["port_retention_days"].value = cfg.port_retention_days || 7;
-    form.elements["token"].value = cfg.token || "";
+    form.elements["token"].value = "";
 
     const risk = cfg.risk || {};
     const th = risk.thresholds || {};
@@ -1552,7 +1553,6 @@
         raw_retention_days: Number(form.elements["raw_retention_days"].value),
         minute_retention_days: Number(form.elements["minute_retention_days"].value),
         port_retention_days: Number(form.elements["port_retention_days"].value),
-        token: form.elements["token"].value || "",
         risk: {
           level_watch: cuts[0],
           level_high: cuts[1],
@@ -1574,6 +1574,8 @@
           cooldown_minutes: Number(form.elements["alert_cooldown"].value) || 180,
         },
       };
+      const tokenValue = String(form.elements["token"].value || "").trim();
+      if (tokenValue) patch.token = tokenValue;
       const res = await fetch("/api/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1789,15 +1791,83 @@
     });
   }
 
-  async function boot() {
+  function showLogin() {
+    Object.values(state.timers || {}).forEach((timer) => clearInterval(timer));
+    state.timers = {};
+    appStarted = false;
+    const modal = $("#loginModal");
+    if (!modal) return;
+    modal.hidden = false;
+    const error = $("#loginError");
+    if (error) error.hidden = true;
+    setTimeout(() => {
+      const input = $("#loginForm input[name=token]");
+      if (input) input.focus();
+    }, 50);
+  }
+
+  function hideLogin() {
+    const modal = $("#loginModal");
+    if (modal) modal.hidden = true;
+  }
+
+  async function fetchSession() {
+    const res = await fetch("/api/session", { headers: { Accept: "application/json" }, cache: "no-store" });
+    if (!res.ok) throw new Error(`会话检查失败（HTTP ${res.status}）`);
+    return res.json();
+  }
+
+  function bindLogin() {
+    const form = $("#loginForm");
+    if (!form) return;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const input = form.elements["token"];
+      const button = $("#loginSubmit");
+      const error = $("#loginError");
+      const token = String(input.value || "").trim();
+      if (!token) {
+        error.textContent = "请输入访问令牌";
+        error.hidden = false;
+        return;
+      }
+      button.disabled = true;
+      error.hidden = true;
+      try {
+        const res = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ token }),
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(body.error || "访问令牌不正确");
+        input.value = "";
+        hideLogin();
+        await startApp();
+      } catch (err) {
+        error.textContent = err.message || "登录失败";
+        error.hidden = false;
+        input.select();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  let appStarted = false;
+
+  async function startApp() {
+    if (appStarted) return;
+    appStarted = true;
     const end = Math.floor(Date.now() / 1000);
     setRangeValues(end - 24 * 3600, end, false);
-    bindEvents();
     try {
       await loadStatus();
       await Promise.all([loadLive(), loadRange(), loadRisk().catch(() => {})]);
     } catch (err) {
+      appStarted = false;
       toast(err.message, true);
+      return;
     }
     state.timers.live = setInterval(() => {
       if (!document.hidden) loadLive();
@@ -1811,6 +1881,27 @@
         loadTab(state.activeTab);
       }
     }, 60000);
+  }
+
+  async function boot() {
+    bindEvents();
+    bindLogin();
+    try {
+      const session = await fetchSession();
+      if (!session.authenticated) {
+        showLogin();
+        return;
+      }
+      hideLogin();
+      await startApp();
+    } catch (err) {
+      showLogin();
+      const error = $("#loginError");
+      if (error) {
+        error.textContent = err.message || "无法连接服务";
+        error.hidden = false;
+      }
+    }
   }
 
   document.addEventListener("DOMContentLoaded", boot);

@@ -5,6 +5,14 @@ set -u
 VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
 CMD_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+
+# 安装/升级向导设置的访问令牌（不再允许空令牌）
+if [ -n "${wizard_access_token:-}" ]; then
+    umask 077
+    printf '%s' "${wizard_access_token}" > "${VAR_DIR}/access_token"
+    chmod 600 "${VAR_DIR}/access_token"
+fi
+
 if [ -f "${VAR_DIR}/.was_running" ]; then
     rm -f "${VAR_DIR}/.was_running"
     bash "${CMD_DIR}/main" start >/dev/null 2>&1

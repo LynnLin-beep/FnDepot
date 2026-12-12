@@ -467,8 +467,8 @@
         <label class="field"><span>日上行告警（GB）</span><input type="number" min="1" step="1" name="alert_daily"></label>
         <label class="field"><span>风险分告警</span><input type="number" min="1" max="100" step="1" name="alert_score"></label>
         <label class="field"><span>冷却时间（分钟）</span><input type="number" min="1" name="alert_cooldown"></label>
-        <label class="field"><span>访问令牌（可选）</span><input type="text" name="token" placeholder="留空表示局域网内免密访问">
-          <small>设置后访问 API 需带 ?token= 或 X-Auth-Token 头</small>
+        <label class="field"><span>修改访问令牌（留空不修改）</span><input type="password" name="token" autocomplete="new-password" placeholder="至少 8 位；留空保留当前令牌">
+          <small>所有 API 都需要登录；令牌丢失可查看数据目录下的 access_token 文件</small>
         </label>
       </div>
 
@@ -529,6 +529,24 @@
       <button class="btn ghost" id="dateCancel" type="button">取消</button>
       <button class="btn primary" id="dateConfirm" type="button">确定</button>
     </footer>
+  </div>
+</div>
+
+<div class="modal" id="loginModal" hidden>
+  <div class="modal-mask"></div>
+  <div class="modal-card login-card" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+    <header class="modal-head">
+      <h3 id="loginTitle">访问鉴权</h3>
+    </header>
+    <p class="login-hint">请输入安装时设置的访问令牌。所有流量与配置接口都需要登录。</p>
+    <form id="loginForm">
+      <label class="field"><span>访问令牌</span>
+        <input type="password" name="token" autocomplete="current-password" required autofocus>
+      </label>
+      <p class="login-error" id="loginError" hidden></p>
+      <button class="btn primary block" type="submit" id="loginSubmit">进入</button>
+    </form>
+    <p class="login-note">忘记令牌：查看应用数据目录下的 <code>access_token</code> 文件，或重新安装并在向导中设置。</p>
   </div>
 </div>
 

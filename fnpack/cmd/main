@@ -12,6 +12,10 @@ PID_FILE="${VAR_DIR}/netmeter.pid"
 mkdir -p "$VAR_DIR" 2>/dev/null
 
 export NETMETER_DATA_DIR="$VAR_DIR"
+if [ -r "${VAR_DIR}/access_token" ]; then
+    NETMETER_ACCESS_TOKEN="$(cat "${VAR_DIR}/access_token" 2>/dev/null)"
+    export NETMETER_ACCESS_TOKEN
+fi
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="${APP_DIR}/server${PYTHONPATH:+:${PYTHONPATH}}"
 export PYTHONUNBUFFERED=1

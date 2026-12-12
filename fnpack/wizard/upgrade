@@ -1,0 +1,16 @@
+[
+  {
+    "stepTitle": "访问鉴权",
+    "items": [
+      {
+        "type": "password",
+        "field": "wizard_access_token",
+        "label": "新的访问令牌（可留空）",
+        "helpText": "留空则保留现有令牌；填写则更新。至少 12 位。",
+        "rules": [
+          { "min": 12, "message": "访问令牌至少 12 位" }
+        ]
+      }
+    ]
+  }
+]

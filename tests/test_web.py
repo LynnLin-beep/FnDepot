@@ -22,6 +22,7 @@ class WebApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.cfg = Config(Path(cls.tmp.name))
+        cls.token = cls.cfg.get("token")
         cls.store = Store(Path(cls.tmp.name) / "netmeter.db")
         cls.seed_start, cls.seed_end = seed_minutes(cls.store, minutes=180)
         seed_minutes(cls.store, iface="eth1", minutes=60, tx_per_min=20 * 1024 * 1024)
@@ -42,7 +43,8 @@ class WebApiTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def get(self, path, raw=False):
-        with urllib.request.urlopen(self.base + path, timeout=10) as resp:
+        req = urllib.request.Request(self.base + path, headers={"X-Auth-Token": self.token})
+        with urllib.request.urlopen(req, timeout=10) as resp:
             data = resp.read()
             if raw:
                 return resp.status, data, dict(resp.headers)
@@ -52,7 +54,7 @@ class WebApiTests(unittest.TestCase):
         req = urllib.request.Request(
             self.base + path,
             data=json.dumps(payload).encode("utf-8"),
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json", "X-Auth-Token": self.token},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
@@ -238,11 +240,35 @@ class WebApiTests(unittest.TestCase):
             self.get("/static/../netmeter/web.py")
         self.assertEqual(ctx.exception.code, 404)
 
+    def test_session_and_login(self):
+        with urllib.request.urlopen(self.base + "/api/session", timeout=10) as resp:
+            anon = json.loads(resp.read().decode("utf-8"))
+        self.assertFalse(anon["authenticated"])
+        self.assertTrue(anon["token_required"])
+        req = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps({"token": self.token}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            cookie = resp.headers.get("Set-Cookie", "")
+            resp.read()
+        self.assertIn("netmeter_token=", cookie)
+        req = urllib.request.Request(
+            self.base + "/api/status",
+            headers={"Cookie": cookie.split(";", 1)[0]},
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(json.loads(resp.read().decode("utf-8"))["app"], "netmeter")
+
     def test_token_protection(self):
         self.cfg.update({"token": "s3cret"})
         try:
+            req = urllib.request.Request(self.base + "/api/status")
             with self.assertRaises(urllib.error.HTTPError) as ctx:
-                self.get("/api/status")
+                urllib.request.urlopen(req, timeout=10)
             self.assertEqual(ctx.exception.code, 401)
             data = self.get("/api/status?token=s3cret")
             self.assertEqual(data["app"], "netmeter")
@@ -268,7 +294,7 @@ class WebApiTests(unittest.TestCase):
             # 健康检查不需要令牌
             self.assertTrue(self.get("/api/health")["ok"])
         finally:
-            self.cfg.update({"token": ""})
+            self.cfg.update({"token": self.token})
 
     def test_unknown_api(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
