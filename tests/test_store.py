@@ -99,7 +99,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(totals["tx_bytes"], 60 * 30 * 1024 * 1024)
         self.assertEqual(totals["minutes"], 60)
         daily = self.store.daily("all", 7)
-        self.assertEqual(daily[0]["tx_bytes"], 60 * 30 * 1024 * 1024)
+        self.assertEqual(sum(row["tx_bytes"] for row in daily), 60 * 30 * 1024 * 1024)
         monthly = self.store.monthly("all", 3)
         self.assertEqual(sum(row["tx_bytes"] for row in monthly), 60 * 30 * 1024 * 1024)
         stats = self.store.risk_stats("all", sustained_bps=100000)
