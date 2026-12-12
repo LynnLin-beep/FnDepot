@@ -85,6 +85,12 @@ CREATE TABLE IF NOT EXISTS class_minute (
 
 CREATE INDEX IF NOT EXISTS idx_class_minute_iface_ts ON class_minute (iface, ts);
 
+CREATE TABLE IF NOT EXISTS iface_role (
+    iface      TEXT PRIMARY KEY,
+    role       TEXT NOT NULL,
+    updated_at INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS risk_hour (
     ts       INTEGER NOT NULL,
     iface    TEXT    NOT NULL,
@@ -108,6 +114,29 @@ CREATE TABLE IF NOT EXISTS meta (
     key      TEXT PRIMARY KEY,
     value    TEXT NOT NULL
 );
+"""
+
+
+# 每条 minute 记录按接口角色补齐未识别残余：
+# - 默认路由接口的残余按公网估算；
+# - 其他物理接口的残余按内网估算；
+# - 没有角色的接口保留残余（仍显示未识别）。
+# 原始 class_minute 保留不动，分类覆盖率仍可基于原始数据计算。
+MINUTE_CLASS_VIEW = """
+DROP VIEW IF EXISTS minute_class;
+CREATE VIEW minute_class AS
+SELECT m.ts, m.iface, m.rx, m.tx, m.peak_rx, m.peak_tx, m.n,
+       COALESCE(c.rx_lan,0) + CASE WHEN COALESCE(r.role,'')='lan'
+         THEN MAX(0, m.rx - COALESCE(c.rx_lan,0) - COALESCE(c.rx_wan,0)) ELSE 0 END AS rx_lan,
+       COALESCE(c.tx_lan,0) + CASE WHEN COALESCE(r.role,'')='lan'
+         THEN MAX(0, m.tx - COALESCE(c.tx_lan,0) - COALESCE(c.tx_wan,0)) ELSE 0 END AS tx_lan,
+       COALESCE(c.rx_wan,0) + CASE WHEN COALESCE(r.role,'')='wan'
+         THEN MAX(0, m.rx - COALESCE(c.rx_lan,0) - COALESCE(c.rx_wan,0)) ELSE 0 END AS rx_wan,
+       COALESCE(c.tx_wan,0) + CASE WHEN COALESCE(r.role,'')='wan'
+         THEN MAX(0, m.tx - COALESCE(c.tx_lan,0) - COALESCE(c.tx_wan,0)) ELSE 0 END AS tx_wan
+FROM minute m
+LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface
+LEFT JOIN iface_role r ON r.iface=m.iface;
 """
 
 
@@ -153,6 +182,7 @@ class Store:
         with self._lock:
             conn = self._conn()
             conn.executescript(SCHEMA)
+            conn.executescript(MINUTE_CLASS_VIEW)
             self._migrate(conn)
             conn.commit()
 
@@ -327,6 +357,18 @@ class Store:
         conn.commit()
         return int(cur.lastrowid or 0)
 
+    def set_iface_role(self, iface: str, role: str, ts: int | None = None) -> None:
+        """记录接口角色：默认路由=wan，其余物理接口=lan。"""
+        if not iface or role not in ("wan", "lan"):
+            return
+        conn = self._conn()
+        conn.execute(
+            "INSERT INTO iface_role (iface, role, updated_at) VALUES (?,?,?)"
+            " ON CONFLICT(iface) DO UPDATE SET role=excluded.role, updated_at=excluded.updated_at",
+            (iface, role, int(ts or time.time())),
+        )
+        conn.commit()
+
     def set_meta(self, key: str, value: str) -> None:
         conn = self._conn()
         conn.execute(
@@ -413,10 +455,10 @@ class Store:
         row = self._conn().execute(
             "SELECT COALESCE(SUM(m.rx),0) rx, COALESCE(SUM(m.tx),0) tx,"
             " COALESCE(MAX(m.peak_rx),0) peak_rx, COALESCE(MAX(m.peak_tx),0) peak_tx,"
-            " COALESCE(SUM(c.rx_lan),0) rx_lan, COALESCE(SUM(c.tx_lan),0) tx_lan,"
-            " COALESCE(SUM(c.rx_wan),0) rx_wan, COALESCE(SUM(c.tx_wan),0) tx_wan,"
+            " COALESCE(SUM(m.rx_lan),0) rx_lan, COALESCE(SUM(m.tx_lan),0) tx_lan,"
+            " COALESCE(SUM(m.rx_wan),0) rx_wan, COALESCE(SUM(m.tx_wan),0) tx_wan,"
             " COUNT(DISTINCT m.ts) n"
-            " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
+            " FROM minute_class m"
             " WHERE " + where + " AND m.ts>=? AND m.ts<?",
             (*wargs, int(start), int(end)),
         ).fetchone()
@@ -446,9 +488,9 @@ class Store:
         rows = self._conn().execute(
             "SELECT (m.ts/?)*? AS t, SUM(m.rx) rx, SUM(m.tx) tx,"
             " MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx,"
-            " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
-            " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
-            " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
+            " SUM(m.rx_lan) rxl, SUM(m.tx_lan) txl,"
+            " SUM(m.rx_wan) rxw, SUM(m.tx_wan) txw"
+            " FROM minute_class m"
             " WHERE " + where + " AND m.ts>=? AND m.ts<? GROUP BY t ORDER BY t",
             (bucket, bucket, *wargs, int(start), int(end)),
         ).fetchall()
@@ -487,9 +529,9 @@ class Store:
             " COUNT(DISTINCT m.ts) n,"
             " SUM(CASE WHEN CAST(strftime('%H', m.ts, 'unixepoch', 'localtime') AS INTEGER) < 6"
             "     THEN m.tx ELSE 0 END) night_tx,"
-            " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
-            " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
-            " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
+            " SUM(m.rx_lan) rxl, SUM(m.tx_lan) txl,"
+            " SUM(m.rx_wan) rxw, SUM(m.tx_wan) txw"
+            " FROM minute_class m"
             " WHERE " + where + " AND m.ts>=? AND m.ts<?"
             " GROUP BY d ORDER BY d",
             (*wargs, start, end),
@@ -537,9 +579,9 @@ class Store:
         rows = self._conn().execute(
             "SELECT strftime('%Y-%m', m.ts, 'unixepoch', 'localtime') mo,"
             " SUM(m.rx) rx, SUM(m.tx) tx, MAX(m.peak_rx) prx, MAX(m.peak_tx) ptx, COUNT(DISTINCT m.ts) n,"
-            " SUM(COALESCE(c.rx_lan,0)) rxl, SUM(COALESCE(c.tx_lan,0)) txl,"
-            " SUM(COALESCE(c.rx_wan,0)) rxw, SUM(COALESCE(c.tx_wan,0)) txw"
-            " FROM minute m LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface"
+            " SUM(m.rx_lan) rxl, SUM(m.tx_lan) txl,"
+            " SUM(m.rx_wan) rxw, SUM(m.tx_wan) txw"
+            " FROM minute_class m"
             " WHERE " + where + " AND m.ts>=? AND m.ts<?"
             " GROUP BY mo ORDER BY mo",
             (*wargs, start, now + 86400),
@@ -730,35 +772,41 @@ class Store:
         )
         wan_today_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx"
-            " FROM class_minute WHERE " + where + " AND ts>=?",
+            " FROM minute_class WHERE " + where + " AND ts>=?",
             (*wargs, today),
         )
         wan_month_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx"
-            " FROM class_minute WHERE " + where + " AND ts>=?",
+            " FROM minute_class WHERE " + where + " AND ts>=?",
             (*wargs, month),
         )
         wan_30_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx,"
             " COUNT(DISTINCT strftime('%Y-%m-%d', ts, 'unixepoch', 'localtime')) days"
-            " FROM class_minute WHERE " + where + " AND ts>=?",
+            " FROM minute_class WHERE " + where + " AND ts>=?",
             (*wargs, month30),
         )
-        class_week_row = one(
+        attr_week_row = one(
+            "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx,"
+            " COALESCE(SUM(rx_lan),0) rxl, COALESCE(SUM(tx_lan),0) txl, COUNT(DISTINCT ts) n"
+            " FROM minute_class WHERE " + where + " AND ts>=?",
+            (*wargs, week),
+        )
+        raw_class_week_row = one(
             "SELECT COALESCE(SUM(rx_wan),0) rx, COALESCE(SUM(tx_wan),0) tx,"
             " COALESCE(SUM(rx_lan),0) rxl, COALESCE(SUM(tx_lan),0) txl, COUNT(DISTINCT ts) n"
             " FROM class_minute WHERE " + where + " AND ts>=?",
             (*wargs, week),
         )
         wan_sustained_row = one(
-            "SELECT COUNT(*) c FROM (SELECT ts FROM class_minute WHERE " + where
+            "SELECT COUNT(*) c FROM (SELECT ts FROM minute_class WHERE " + where
             + " AND ts>=? GROUP BY ts HAVING SUM(tx_wan) >= ? * 60.0)",
             (*wargs, week, float(sustained_bps)),
         )
         wan_night_row = one(
             "SELECT COALESCE(SUM(CASE WHEN CAST(strftime('%H', ts, 'unixepoch', 'localtime')"
             " AS INTEGER) < 6 THEN tx_wan ELSE 0 END),0) night_tx,"
-            " COALESCE(SUM(tx_wan),0) tx FROM class_minute WHERE " + where + " AND ts>=?",
+            " COALESCE(SUM(tx_wan),0) tx FROM minute_class WHERE " + where + " AND ts>=?",
             (*wargs, week),
         )
         class_total_row = one(
@@ -845,42 +893,64 @@ class Store:
                     "days": int(wan_30_row["days"] or 0),
                 },
                 "last7": {
-                    "rx_bytes": int(class_week_row["rx"]),
-                    "tx_bytes": int(class_week_row["tx"]),
-                    "rx_lan_bytes": int(class_week_row["rxl"]),
-                    "tx_lan_bytes": int(class_week_row["txl"]),
-                    "minutes": int(class_week_row["n"] or 0),
+                    "rx_bytes": int(attr_week_row["rx"]),
+                    "tx_bytes": int(attr_week_row["tx"]),
+                    "rx_lan_bytes": int(attr_week_row["rxl"]),
+                    "tx_lan_bytes": int(attr_week_row["txl"]),
+                    "minutes": int(attr_week_row["n"] or 0),
                     "sustained_minutes": int(wan_sustained_row["c"] or 0),
                     "night_tx_bytes": int(wan_night_row["night_tx"] or 0),
                     "night_tx_total": int(wan_night_row["tx"] or 0),
                 },
             },
-            "class_coverage": (
-                float(class_week_row["n"] or 0) / float(week_row["n"] or 1)
+            "class_coverage": max(
+                float(raw_class_week_row["n"] or 0) / float(week_row["n"] or 1)
                 if week_row["n"]
-                else 0.0
+                else 0.0,
+                (
+                    float(
+                        int(attr_week_row["rxl"])
+                        + int(attr_week_row["txl"])
+                        + int(attr_week_row["rx"])
+                        + int(attr_week_row["tx"])
+                    )
+                    / float(int(week_row["rx"]) + int(week_row["tx"]))
+                    if (int(week_row["rx"]) + int(week_row["tx"])) > 0
+                    else 0.0
+                ),
             ),
             "classified_share": (
                 float(
-                    int(class_week_row["rxl"])
-                    + int(class_week_row["txl"])
-                    + int(class_week_row["rx"])
-                    + int(class_week_row["tx"])
+                    int(attr_week_row["rxl"])
+                    + int(attr_week_row["txl"])
+                    + int(attr_week_row["rx"])
+                    + int(attr_week_row["tx"])
                 )
                 / float(int(week_row["rx"]) + int(week_row["tx"]))
                 if (int(week_row["rx"]) + int(week_row["tx"])) > 0
                 else 0.0
             ),
             "upload_classified_share": (
-                float(int(class_week_row["txl"]) + int(class_week_row["tx"]))
+                float(int(attr_week_row["txl"]) + int(attr_week_row["tx"]))
                 / float(int(week_row["tx"]))
                 if int(week_row["tx"]) > 0
                 else 0.0
             ),
             "download_classified_share": (
-                float(int(class_week_row["rxl"]) + int(class_week_row["rx"]))
+                float(int(attr_week_row["rxl"]) + int(attr_week_row["rx"]))
                 / float(int(week_row["rx"]))
                 if int(week_row["rx"]) > 0
+                else 0.0
+            ),
+            "measured_classified_share": (
+                float(
+                    int(raw_class_week_row["rxl"])
+                    + int(raw_class_week_row["txl"])
+                    + int(raw_class_week_row["rx"])
+                    + int(raw_class_week_row["tx"])
+                )
+                / float(int(week_row["rx"]) + int(week_row["tx"]))
+                if (int(week_row["rx"]) + int(week_row["tx"])) > 0
                 else 0.0
             ),
             "sample_minutes_total": int(total_row["n"] or 0),

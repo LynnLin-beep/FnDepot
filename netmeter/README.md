@@ -3,7 +3,7 @@
 飞牛 fnOS 上的网卡 / 端口流量仪表盘：区分**公网与内网**的上下行、任意区间统计、每日/每月汇总，
 并根据公网上行特征评估“运营商把家宽判定为 PCDN”的风险。
 
-当前版本：**1.4.1**（应用名 `netmeter`，服务端口 **8899**）
+当前版本：**1.4.2**（应用名 `netmeter`，服务端口 **8899**）
 
 项目主页：<https://github.com/LynnLin-beep/FnDepot>
 
@@ -21,11 +21,11 @@
 
 ## 安装
 
-应用中心 → 手动安装 → 选择 `netmeter-1.4.1.fpk` → 选择存储卷 → 打开「流量哨兵」。
+应用中心 → 手动安装 → 选择 `netmeter-1.4.2.fpk` → 选择存储卷 → 打开「流量哨兵」。
 也可以：
 
 ```bash
-appcenter-cli install-fpk /path/to/netmeter-1.4.1.fpk
+appcenter-cli install-fpk /path/to/netmeter-1.4.2.fpk
 ```
 
 安装向导要求设置访问令牌（至少 12 位）；默认采样间隔 5 秒，端口 8899，数据保存在 `$TRIM_PKGVAR`。打开应用后先输入令牌登录。

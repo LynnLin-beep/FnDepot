@@ -124,7 +124,7 @@
 
   <section class="panel flow-panel" aria-label="流量来源与去向">
     <header class="panel-head">
-      <div><h2>流量来源与去向</h2><p id="flowMeta">基于 TCP 连接对端地址分类：内网 / 公网；无法归类的部分计入“未识别”。</p></div>
+      <div><h2>流量来源与去向</h2><p id="flowMeta">基于 TCP 对端地址分类；接口残余流量按接口角色估算归入公网/内网，不再默认计入未识别。</p></div>
       <span class="conf-pill" id="flowCoverage">—</span>
     </header>
     <div class="flow-grid">
@@ -185,7 +185,7 @@
       <div class="stat"><span>上行占比</span><strong id="rangeRatio">—</strong><small id="rangeRatioSub">—</small><small id="rangeRatioSplit">—</small></div>
       <div class="stat"><span>峰值上行</span><strong id="rangePeak">—</strong><small id="rangePeakSub">—</small></div>
     </div>
-    <p class="class-note" id="classNote">总量取自物理网卡计数器，完整；未识别只影响公网/内网拆分，不影响总出入口。未识别 = UDP/QUIC、采样间隔内建立又关闭的短连接、Docker/虚拟机独立网络命名空间流量，以及链路层开销。</p>
+    <p class="class-note" id="classNote">总量取自物理网卡计数器；残余流量按接口角色估算归类，只有无法确定角色的接口才显示未识别。</p>
 
     <article class="panel">
       <header class="panel-head">

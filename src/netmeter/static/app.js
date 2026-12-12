@@ -478,10 +478,10 @@
     $("#liveFootLeft").textContent = `${currentLabel} · 每 ${data.sample_interval} 秒采样 · 端口统计${data.ports_enabled ? "开" : "关"}`;
     const info = current === "all" ? null : data.interfaces.find((i) => i.name === current);
     if (info && info.speed_mbps) {
-      const virtualNote = info.virtual ? " · 虚拟网卡，容器/VM 流量可能未识别" : "";
+      const virtualNote = info.virtual ? " · 虚拟网卡，容器/VM 流量按内网估算" : "";
       $("#liveFootRight").textContent = `${info.state} · 链路 ${Math.round(info.speed_mbps)} Mbps${virtualNote} · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
     } else {
-      const virtualNote = info && info.virtual ? " · 虚拟网卡，容器/VM 流量可能未识别" : "";
+      const virtualNote = info && info.virtual ? " · 虚拟网卡，容器/VM 流量按内网估算" : "";
       $("#liveFootRight").textContent = current === "all"
         ? `全部物理网卡汇总 · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`
         : `${info ? info.state : ""}${virtualNote} · 数据库 ${fmtBytes(data.db.db_bytes + data.db.wal_bytes)}`;
@@ -551,11 +551,11 @@
     }
     const pct = total > 0 ? (known / total) * 100 : 0;
     coverageEl.textContent = total > 0 ? `已识别 ${pct.toFixed(0)}%` : "等待流量";
-    coverageEl.title = "已识别 = 公网 + 内网；未识别包含 UDP、短连接、协议头开销与容器桥接流量";
+    coverageEl.title = "已识别 = 公网 + 内网（含按接口角色估算的残余流量）";
     const t = today || {};
     const unclassifiedToday = Number(t.tx_unclassified_bytes) || 0;
     $("#flowMeta").textContent =
-      `实时 TCP 分类（未识别部分包含 UDP、短连接与协议开销）。今日上行：公网 ${fmtBytes(t.tx_wan_bytes)} · 内网 ${fmtBytes(t.tx_lan_bytes)}` +
+      `实时流量分类（TCP 对端识别 + 接口残余估算）。今日上行：公网 ${fmtBytes(t.tx_wan_bytes)} · 内网 ${fmtBytes(t.tx_lan_bytes)}` +
       (unclassifiedToday > 0 ? ` · 未识别 ${fmtBytes(unclassifiedToday)}` : "");
   }
 
@@ -1027,18 +1027,14 @@
   function updateClassNote() {
     const note = $("#classNote");
     if (!note) return;
-    const base = "总量取自物理网卡计数器，完整；未识别只影响公网/内网拆分，不影响总出入口。未识别 = UDP/QUIC、采样间隔内建立又关闭的短连接、Docker/虚拟机独立网络命名空间流量，以及链路层开销。";
+    const base = "总量取自物理网卡计数器；TCP 已识别部分按对端归类，剩余流量按接口角色估算：默认路由接口计入公网，其余物理接口计入内网。只有无法确定角色的接口才显示未识别。";
     const totals = state.rangeData && state.rangeData.totals;
     let coverage = "";
     if (totals && Number(totals.tx_bytes) > 0) {
       const classified = (Number(totals.tx_wan_bytes) || 0) + (Number(totals.tx_lan_bytes) || 0);
       coverage = ` 当前上行分类覆盖 ${fmtPct(classified / totals.tx_bytes)}。`;
     }
-    const virtual = (state.status && state.status.interfaces || []).filter((i) => i.virtual);
-    const hasContainer = virtual.some((i) => /^(docker|br-|veth)/.test(i.name));
-    note.textContent = base + coverage + (hasContainer
-      ? " 检测到 Docker/网桥：容器内连接在独立 netns，主机 ss 看不到，未识别会偏高；将 PCDN 改为 host 网络可改善分类。"
-      : "");
+    note.textContent = base + coverage;
   }
 
   function renderMonthly(data) {

@@ -379,11 +379,12 @@ class Handler(BaseHTTPRequestHandler):
         return bool(given) and hmac.compare_digest(str(given), token)
 
     def _same_origin(self) -> bool:
-        origin = self.headers.get("Origin")
-        if not origin:
-            return True
-        parsed = urlparse(origin)
-        return bool(parsed.netloc) and parsed.netloc == (self.headers.get("Host") or "")
+        # 只信任浏览器的 Sec-Fetch-Site 判定。手机 App / WebView 可能发送
+        # Origin: null 或与端口服务不同的 Origin，按 Origin 拦截会误伤。
+        # 现代浏览器跨站 POST 会带 Sec-Fetch-Site: cross-site；旧浏览器则由
+        # SameSite=Lax Cookie 兜底。
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        return site != "cross-site"
 
     def _login_limited(self) -> bool:
         ip = self.client_address[0]
@@ -605,7 +606,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(400, "请求体不是合法 JSON")
             return
         query = self._query()
-        if path.startswith("/api/") and not self._same_origin():
+        if path.startswith("/api/") and path not in ("/api/login", "/api/logout") and not self._same_origin():
             self.send_error_json(403, "跨站请求被拒绝")
             return
         if path == "/api/login":

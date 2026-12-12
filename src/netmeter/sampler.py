@@ -46,6 +46,7 @@ class Sampler(threading.Thread):
         self._class_ts = 0
         self._class_conns = {}
         self._port_tracker = PortTracker()
+        self._iface_roles = {}
         self._risk_engine = RiskEngine(cfg.section("risk"))
         self._interval_warned = False
 
@@ -176,6 +177,7 @@ class Sampler(threading.Thread):
 
         self._update_iface_meta(now)
         selected = self.selected_iface(dev)
+        self._update_iface_roles(tracked, selected, ts)
         with self._lock:
             self._ifaces = self._ifaces  # 保留最近一次 meta
 
@@ -238,7 +240,21 @@ class Sampler(threading.Thread):
             fresh = self._class_ts and (ts - self._class_ts) <= max(2, int(interval * 2))
             cls_rates = self._class_rates.get(iface) if fresh else None
             class_available = cls_rates is not None
-            cls_rates = cls_rates or {}
+            cls_rates = dict(cls_rates or {})
+            # 把接口计数器与已分类字节的差额按接口角色归入公网/内网：
+            # 默认路由网卡 -> 公网；其他物理网卡 -> 内网。这样实时页不再留下“未识别”。
+            role = self._iface_roles.get(iface)
+            if class_available and role in ("wan", "lan") and prev is not None and dt > 0:
+                rx_class = (float(cls_rates.get("rx_lan_bps", 0.0)) + float(cls_rates.get("rx_wan_bps", 0.0))) * dt
+                tx_class = (float(cls_rates.get("tx_lan_bps", 0.0)) + float(cls_rates.get("tx_wan_bps", 0.0))) * dt
+                rx_residual = max(0.0, float(drx) - rx_class) / dt
+                tx_residual = max(0.0, float(dtx) - tx_class) / dt
+                if role == "wan":
+                    cls_rates["rx_wan_bps"] = float(cls_rates.get("rx_wan_bps", 0.0)) + rx_residual
+                    cls_rates["tx_wan_bps"] = float(cls_rates.get("tx_wan_bps", 0.0)) + tx_residual
+                else:
+                    cls_rates["rx_lan_bps"] = float(cls_rates.get("rx_lan_bps", 0.0)) + rx_residual
+                    cls_rates["tx_lan_bps"] = float(cls_rates.get("tx_lan_bps", 0.0)) + tx_residual
             sample = {
                 "ts": ts,
                 "iface": iface,
@@ -310,6 +326,21 @@ class Sampler(threading.Thread):
 
         with self._lock:
             self._last_sample_ts = ts
+
+    # ----------------------------------------------------------------- roles
+    def _update_iface_roles(self, tracked, selected, ts: int) -> None:
+        """默认路由接口的残余流量按公网，其余物理接口按内网；只写变化项。"""
+        default = procfs.default_route_iface()
+        roles = {}
+        for name in tracked:
+            roles[name] = "wan" if name == default else "lan"
+        if selected and selected != ALL_IFACE and selected not in roles:
+            roles[selected] = "wan" if selected == default else "lan"
+        for name, role in roles.items():
+            if self._iface_roles.get(name) == role:
+                continue
+            self.store.set_iface_role(name, role, ts)
+            self._iface_roles[name] = role
 
     # ----------------------------------------------------------------- ports
     def _collect_ports(self, iface: str, now: float, ts: int, tracked=None) -> None:

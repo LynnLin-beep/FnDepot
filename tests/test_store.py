@@ -226,3 +226,25 @@ class StoreTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_residual_attribution_by_iface_role(self):
+        base = 1_700_000_000 - 1_700_000_000 % 60
+        self.store.insert_sample(base, "eth0", 1000, 100, 1.0, 0.1, 1000, 100)
+        self.store.insert_class(base, "eth0", 100, 10, 200, 20)
+        self.store.set_iface_role("eth0", "wan", base)
+        totals = self.store.totals("eth0", base, base + 60)
+        self.assertEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000)
+        self.assertEqual(totals["tx_wan_bytes"] + totals["tx_lan_bytes"], 100)
+        self.assertEqual(totals["tx_unclassified_bytes"], 0)
+        self.store.set_iface_role("eth0", "lan", base + 1)
+        totals = self.store.totals("eth0", base, base + 60)
+        self.assertEqual(totals["rx_lan_bytes"], 1000)
+        self.assertEqual(totals["tx_lan_bytes"], 100)
+        self.assertEqual(totals["rx_unclassified_bytes"], 0)
+
+    def test_residual_without_role_stays_unclassified(self):
+        base = 1_700_000_100 - 1_700_000_100 % 60
+        self.store.insert_sample(base, "eth9", 1000, 100, 1.0, 0.1, 1000, 100)
+        self.store.insert_class(base, "eth9", 100, 10, 200, 20)
+        totals = self.store.totals("eth9", base, base + 60)
+        self.assertEqual(totals["tx_unclassified_bytes"], 70)

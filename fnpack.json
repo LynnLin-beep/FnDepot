@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.2": {
+          "changelog": "修复手机端 Origin: null 被误判跨站；未识别流量按接口角色归入公网/内网（默认路由网卡→公网，其余物理网卡→内网），实时与历史统计统一口径。",
+          "updated_at": "2026-12-12T23:59:29+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.2.fpk",
+              "sha256": "8157c099bd984aea376bc5e1c52eb50a61ee45969e4725f61ec28812d50f9bbd",
+              "size": 148111
+            }
+          }
+        },
         "1.4.1": {
           "changelog": "补充访问鉴权：安装向导设置令牌，所有 API 默认拒绝匿名访问；新增登录页，配置接口不再回传令牌。",
           "updated_at": "2026-12-12T23:40:49+08:00",

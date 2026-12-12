@@ -263,6 +263,32 @@ class WebApiTests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=10) as resp:
             self.assertEqual(json.loads(resp.read().decode("utf-8"))["app"], "netmeter")
 
+    def test_mobile_null_origin_login_and_cross_site_block(self):
+        # 手机端 WebView 常见 Origin: null，不能误判为跨站
+        req = urllib.request.Request(
+            self.base + "/api/login",
+            data=json.dumps({"token": self.token}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Origin": "null"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            resp.read()
+        # 明确的浏览器跨站请求仍然拒绝
+        req = urllib.request.Request(
+            self.base + "/api/config",
+            data=json.dumps({"sample_interval": 5}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Auth-Token": self.token,
+                "Sec-Fetch-Site": "cross-site",
+            },
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(ctx.exception.code, 403)
+
     def test_token_protection(self):
         self.cfg.update({"token": "s3cret"})
         try:

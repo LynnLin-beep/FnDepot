@@ -4,7 +4,7 @@
 
 | 应用 | 当前版本 | 分类 | 端口 | 安装包 | 详情 |
 | --- | --- | --- | --- | --- | --- |
-| **流量哨兵 · NetMeter** | 1.4.1 | 系统工具 | 8899 | [netmeter-1.4.1.fpk](netmeter/fpk/netmeter-1.4.1.fpk) | [README](netmeter/README.md) |
+| **流量哨兵 · NetMeter** | 1.4.2 | 系统工具 | 8899 | [netmeter-1.4.2.fpk](netmeter/fpk/netmeter-1.4.2.fpk) | [README](netmeter/README.md) |
 | **日摊 · 生活成本账本** | 1.2.2 | 生活服务 | 8897 | [dailycost-1.2.2.fpk](dailycost/fpk/dailycost-1.2.2.fpk) | [README](dailycost/README.md) |
 
 > NetMeter 看网卡/端口流量与 PCDN 风险；日摊把一次性支出摊到每天，算日均成本、电费与回本进度。
@@ -39,6 +39,7 @@ https://github.com/LynnLin-beep/FnDepot
 
 ## 版本说明
 
+- **1.4.2**：修复手机 App 的 `Origin: null` 被误判为跨站；未识别残余流量按接口角色归入公网/内网，实时与历史统计统一。
 - **1.4.1**：强制访问鉴权：安装向导设置访问令牌，所有 API 默认拒绝匿名访问；新增登录页，配置接口不再回传令牌。
 - **1.4.0**：PCDN 风险改为双口径：主评分只统计已识别公网，另给出“未识别全为公网”的风险上限；分类不足时不再回退全量。
 - **1.3.1**：明确“总量取自物理网卡计数器，完整；未识别只影响公内拆分”，并显示上行分类覆盖率与 Docker/网桥提示。
@@ -102,7 +103,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ## 安装到飞牛 fnOS
 
-安装包：`netmeter/fpk/netmeter-1.4.1.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
+安装包：`netmeter/fpk/netmeter-1.4.2.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **8899**）。
 
 1. 打开 fnOS「应用中心 → 手动安装」，选择该 `.fpk`，选择存储卷，等待安装完成。
 2. 安装向导要求设置访问令牌（至少 12 位），请保存好；首次打开应用先登录。
@@ -115,7 +116,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ### 访问鉴权
 
-安装向导会要求设置**访问令牌**（至少 12 位）。打开应用后先输入令牌登录；登录成功后使用 HttpOnly Cookie，之后所有 `/api/*`（除 `/api/health`）都要求认证，`POST /api/config` 不再允许匿名修改。
+安装向导会要求设置**访问令牌**（至少 12 位）。打开应用后先输入令牌登录；登录成功后使用 HttpOnly Cookie，之后所有 `/api/*`（除 `/api/health`）都要求认证，`POST /api/config` 不再允许匿名修改。手机 App/WebView 的 `Origin: null` 不会被视为跨站。
 
 - 忘记令牌：查看数据目录下的 `$TRIM_PKGVAR/access_token`（权限 600），或卸载重装重新设置。
 - 独立端口建议只在内网使用；如需公网访问，请放在带 TLS 的反向代理后，并保留令牌鉴权。
@@ -125,7 +126,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 本仓库 `netmeter/fpk/*.fpk` 是**未签名包**（`fnpack build --nosign`），用于本地安装与自用。
 按社区实践，未签名包可以在「应用中心 → 手动安装」中导入（系统会提示"未经验证的应用"，确认后继续），
-也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.4.1.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
+也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.4.2.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
 如果要公开分发或上架，建议签名：
 
 1. 在打包机器上导入飞牛开发者证书：
@@ -314,12 +315,12 @@ dailycost/
       "is_docker": false,
       "service_port": "8899",
       "releases": {
-        "1.4.1": {
+        "1.4.2": {
           "packages": {
             "all": {
-              "download_url": "./netmeter/fpk/netmeter-1.4.1.fpk",
+              "download_url": "./netmeter/fpk/netmeter-1.4.2.fpk",
               "sha256": "…",
-              "size": 146848
+              "size": 148111
             }
           }
         }
