@@ -159,7 +159,7 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(totals["tx_wan_bytes"], 1350)
         self.assertEqual(totals["rx_bytes"], 3000)
         self.assertEqual(totals["tx_bytes"], 1500)
-        self.assertEqual(totals["rx_unclassified_bytes"], 0)
+        self.assertLessEqual(totals["rx_unclassified_bytes"], 1)
 
         series = self.store.series("eth0", base, base + 120, 60)
         self.assertEqual(series[0]["rx_lan_bytes"], 100)
@@ -224,23 +224,31 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(time.localtime(ts).tm_min, 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_residual_attribution_by_iface_role(self):
         base = 1_700_000_000 - 1_700_000_000 % 60
         self.store.insert_sample(base, "eth0", 1000, 100, 1.0, 0.1, 1000, 100)
         self.store.insert_class(base, "eth0", 100, 10, 200, 20)
         self.store.set_iface_role("eth0", "wan", base)
         totals = self.store.totals("eth0", base, base + 60)
-        self.assertEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000)
-        self.assertEqual(totals["tx_wan_bytes"] + totals["tx_lan_bytes"], 100)
-        self.assertEqual(totals["tx_unclassified_bytes"], 0)
+        self.assertAlmostEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000, delta=2)
+        self.assertAlmostEqual(totals["tx_wan_bytes"] + totals["tx_lan_bytes"], 100, delta=2)
+        self.assertLessEqual(totals["tx_unclassified_bytes"], 1)
+        self.assertGreater(totals["rx_wan_bytes"], 200)
         self.store.set_iface_role("eth0", "lan", base + 1)
         totals = self.store.totals("eth0", base, base + 60)
-        self.assertEqual(totals["rx_lan_bytes"], 1000)
-        self.assertEqual(totals["tx_lan_bytes"], 100)
-        self.assertEqual(totals["rx_unclassified_bytes"], 0)
+        self.assertAlmostEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000, delta=2)
+        self.assertGreater(totals["rx_lan_bytes"], totals["rx_wan_bytes"])
+        self.assertLessEqual(totals["rx_unclassified_bytes"], 1)
+
+    def test_large_internal_evidence_keeps_wan_residual_small(self):
+        base = 1_700_000_200 - 1_700_000_200 % 60
+        # 约 1GB 总流量；已识别只有 1KB 公网 + 10MB 内网，其余为残余
+        self.store.insert_sample(base, "eth0", 1000 * 1024 * 1024, 0, 1, 0, 1000 * 1024 * 1024, 0)
+        self.store.insert_class(base, "eth0", 10 * 1024 * 1024, 0, 1024, 0)
+        self.store.set_iface_role("eth0", "wan", base)
+        totals = self.store.totals("eth0", base, base + 60)
+        self.assertLessEqual(totals["rx_unclassified_bytes"], 1)
+        self.assertLess(totals["rx_wan_bytes"], totals["rx_lan_bytes"])
 
     def test_residual_without_role_stays_unclassified(self):
         base = 1_700_000_100 - 1_700_000_100 % 60
@@ -248,3 +256,7 @@ if __name__ == "__main__":
         self.store.insert_class(base, "eth9", 100, 10, 200, 20)
         totals = self.store.totals("eth9", base, base + 60)
         self.assertEqual(totals["tx_unclassified_bytes"], 70)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -125,18 +125,39 @@ CREATE TABLE IF NOT EXISTS meta (
 MINUTE_CLASS_VIEW = """
 DROP VIEW IF EXISTS minute_class;
 CREATE VIEW minute_class AS
-SELECT m.ts, m.iface, m.rx, m.tx, m.peak_rx, m.peak_tx, m.n,
-       COALESCE(c.rx_lan,0) + CASE WHEN COALESCE(r.role,'')='lan'
-         THEN MAX(0, m.rx - COALESCE(c.rx_lan,0) - COALESCE(c.rx_wan,0)) ELSE 0 END AS rx_lan,
-       COALESCE(c.tx_lan,0) + CASE WHEN COALESCE(r.role,'')='lan'
-         THEN MAX(0, m.tx - COALESCE(c.tx_lan,0) - COALESCE(c.tx_wan,0)) ELSE 0 END AS tx_lan,
-       COALESCE(c.rx_wan,0) + CASE WHEN COALESCE(r.role,'')='wan'
-         THEN MAX(0, m.rx - COALESCE(c.rx_lan,0) - COALESCE(c.rx_wan,0)) ELSE 0 END AS rx_wan,
-       COALESCE(c.tx_wan,0) + CASE WHEN COALESCE(r.role,'')='wan'
-         THEN MAX(0, m.tx - COALESCE(c.tx_lan,0) - COALESCE(c.tx_wan,0)) ELSE 0 END AS tx_wan
-FROM minute m
-LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface
-LEFT JOIN iface_role r ON r.iface=m.iface;
+WITH base AS (
+    SELECT m.ts, m.iface, m.rx, m.tx, m.peak_rx, m.peak_tx, m.n,
+           COALESCE(c.rx_lan,0) rl, COALESCE(c.tx_lan,0) tl,
+           COALESCE(c.rx_wan,0) rw, COALESCE(c.tx_wan,0) tw,
+           COALESCE(r.role,'') role
+    FROM minute m
+    LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface
+    LEFT JOIN iface_role r ON r.iface=m.iface
+),
+calc AS (
+    SELECT *,
+           MAX(0, rx-rl-rw) rr,
+           MAX(0, tx-tl-tw) tr,
+           CASE WHEN role IN ('wan','lan') THEN
+             (rw + CASE role WHEN 'wan' THEN 943718.4 ELSE 104857.6 END)
+             / (rw+rl+1048576.0)
+           END p_rx,
+           CASE WHEN role IN ('wan','lan') THEN
+             (tw + CASE role WHEN 'wan' THEN 943718.4 ELSE 104857.6 END)
+             / (tw+tl+1048576.0)
+           END p_tx
+    FROM base
+)
+SELECT ts, iface, rx, tx, peak_rx, peak_tx, n,
+       CASE WHEN p_rx IS NULL THEN rl
+            ELSE CAST(ROUND(rl + rr*(1-p_rx)) AS INTEGER) END AS rx_lan,
+       CASE WHEN p_tx IS NULL THEN tl
+            ELSE CAST(ROUND(tl + tr*(1-p_tx)) AS INTEGER) END AS tx_lan,
+       CASE WHEN p_rx IS NULL THEN rw
+            ELSE rx - CAST(ROUND(rl + rr*(1-p_rx)) AS INTEGER) END AS rx_wan,
+       CASE WHEN p_tx IS NULL THEN tw
+            ELSE tx - CAST(ROUND(tl + tr*(1-p_tx)) AS INTEGER) END AS tx_wan
+FROM calc;
 """
 
 

@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.3": {
+          "changelog": "未识别残余改为按已识别公网占比平滑归因，不再按接口角色硬归入；保留 1.4.2 的手机端 Origin 修复。",
+          "updated_at": "2026-12-13T00:17:02+08:00",
+          "os_min_version": "0.9.0",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.3.fpk",
+              "sha256": "1690d2e8eda288b0032adc953f7a62a4dda5493dc859152782fedfbbc0c52a52",
+              "size": 148472
+            }
+          }
+        },
         "1.4.2": {
           "changelog": "修复手机端 Origin: null 被误判跨站；未识别流量按接口角色归入公网/内网（默认路由网卡→公网，其余物理网卡→内网），实时与历史统计统一口径。",
           "updated_at": "2026-12-12T23:59:29+08:00",

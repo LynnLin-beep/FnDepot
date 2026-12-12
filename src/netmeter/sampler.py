@@ -245,16 +245,20 @@ class Sampler(threading.Thread):
             # 默认路由网卡 -> 公网；其他物理网卡 -> 内网。这样实时页不再留下“未识别”。
             role = self._iface_roles.get(iface)
             if class_available and role in ("wan", "lan") and prev is not None and dt > 0:
-                rx_class = (float(cls_rates.get("rx_lan_bps", 0.0)) + float(cls_rates.get("rx_wan_bps", 0.0))) * dt
-                tx_class = (float(cls_rates.get("tx_lan_bps", 0.0)) + float(cls_rates.get("tx_wan_bps", 0.0))) * dt
-                rx_residual = max(0.0, float(drx) - rx_class) / dt
-                tx_residual = max(0.0, float(dtx) - tx_class) / dt
-                if role == "wan":
-                    cls_rates["rx_wan_bps"] = float(cls_rates.get("rx_wan_bps", 0.0)) + rx_residual
-                    cls_rates["tx_wan_bps"] = float(cls_rates.get("tx_wan_bps", 0.0)) + tx_residual
-                else:
-                    cls_rates["rx_lan_bps"] = float(cls_rates.get("rx_lan_bps", 0.0)) + rx_residual
-                    cls_rates["tx_lan_bps"] = float(cls_rates.get("tx_lan_bps", 0.0)) + tx_residual
+                smooth = 1.0 * 1024 * 1024
+                prior = 0.9 if role == "wan" else 0.1
+                rx_lan = float(cls_rates.get("rx_lan_bps", 0.0)) * dt
+                rx_wan = float(cls_rates.get("rx_wan_bps", 0.0)) * dt
+                tx_lan = float(cls_rates.get("tx_lan_bps", 0.0)) * dt
+                tx_wan = float(cls_rates.get("tx_wan_bps", 0.0)) * dt
+                rx_residual = max(0.0, float(drx) - rx_lan - rx_wan)
+                tx_residual = max(0.0, float(dtx) - tx_lan - tx_wan)
+                rx_p = min(1.0, max(0.0, (rx_wan + prior * smooth) / (rx_lan + rx_wan + smooth)))
+                tx_p = min(1.0, max(0.0, (tx_wan + prior * smooth) / (tx_lan + tx_wan + smooth)))
+                cls_rates["rx_wan_bps"] = (rx_wan + rx_residual * rx_p) / dt
+                cls_rates["rx_lan_bps"] = (rx_lan + rx_residual * (1.0 - rx_p)) / dt
+                cls_rates["tx_wan_bps"] = (tx_wan + tx_residual * tx_p) / dt
+                cls_rates["tx_lan_bps"] = (tx_lan + tx_residual * (1.0 - tx_p)) / dt
             sample = {
                 "ts": ts,
                 "iface": iface,
