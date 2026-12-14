@@ -10,6 +10,7 @@ import traceback
 from . import procfs
 from .risk import RiskEngine
 from .sockets import PortTracker, collect_sockets, ss_available
+from .flowclass import PeerClassifier
 
 ALL_IFACE = "all"
 
@@ -47,6 +48,8 @@ class Sampler(threading.Thread):
         self._class_conns = {}
         self._port_tracker = PortTracker()
         self._iface_roles = {}
+        self._peer_classifier = PeerClassifier()
+        self._last_lan_ctx = 0.0
         self._risk_engine = RiskEngine(cfg.section("risk"))
         self._interval_warned = False
 
@@ -176,6 +179,7 @@ class Sampler(threading.Thread):
         tracked = tracked[:24]
 
         self._update_iface_meta(now)
+        self._update_lan_context(now)
         selected = self.selected_iface(dev)
         self._update_iface_roles(tracked, selected, ts)
         with self._lock:
@@ -331,6 +335,17 @@ class Sampler(threading.Thread):
         with self._lock:
             self._last_sample_ts = ts
 
+    # ------------------------------------------------------- lan classifier
+    def _update_lan_context(self, now: float) -> None:
+        if now - self._last_lan_ctx < 30 and self._last_lan_ctx:
+            return
+        try:
+            peers, networks = procfs.lan_context()
+            self._peer_classifier = PeerClassifier(peers, networks)
+        except Exception:  # noqa: BLE001 - 分类上下文失败时退回地址规则
+            self._peer_classifier = PeerClassifier()
+        self._last_lan_ctx = now
+
     # ----------------------------------------------------------------- roles
     def _update_iface_roles(self, tracked, selected, ts: int) -> None:
         """默认路由接口的残余流量按公网，其余物理接口按内网；只写变化项。"""
@@ -348,7 +363,7 @@ class Sampler(threading.Thread):
 
     # ----------------------------------------------------------------- ports
     def _collect_ports(self, iface: str, now: float, ts: int, tracked=None) -> None:
-        sockets, error = collect_sockets()
+        sockets, error = collect_sockets(classifier=self._peer_classifier)
         dt = float(now - self._last_port_ts) if self._last_port_ts else float(
             self.cfg.get("sample_interval", 5) or 5
         )
@@ -364,7 +379,9 @@ class Sampler(threading.Thread):
             self._class_conns = {}
             return
         self._ss_error = None
-        result = self._port_tracker.update(sockets, dt, self._ip_iface or None, iface)
+        result = self._port_tracker.update(
+            sockets, dt, self._ip_iface or None, iface, classifier=self._peer_classifier
+        )
         by_iface = result.get("by_iface") or {}
 
         # 每块网卡分别落一条 class_minute

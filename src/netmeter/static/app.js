@@ -29,12 +29,31 @@
   };
   const SCOPE_NAMES = { all: "全部", wan: "公网", lan: "内网" };
 
+  let AUTH_TOKEN = "";
+  try {
+    AUTH_TOKEN = window.sessionStorage.getItem("netmeter_token") || "";
+  } catch (err) { /* WebView 可能禁用存储，退回内存令牌 */ }
+  const urlToken = new URLSearchParams(window.location.search).get("token");
+  if (urlToken) AUTH_TOKEN = urlToken;
+
+  function setAuthToken(token) {
+    AUTH_TOKEN = String(token || "");
+    try { window.sessionStorage.setItem("netmeter_token", AUTH_TOKEN); } catch (err) { /* ignore */ }
+  }
+
+  function authHeaders(extra) {
+    const headers = Object.assign({}, extra || {});
+    if (AUTH_TOKEN) headers["X-Auth-Token"] = AUTH_TOKEN;
+    return headers;
+  }
+
   const APP_PREFIX = (() => {
     const marker = "/app/netmeter";
     const path = window.location.pathname;
     return path === marker || path.startsWith(marker + "/") ? marker : "";
   })();
   const appUrl = (path) => APP_PREFIX + path;
+  const authQuery = () => (AUTH_TOKEN ? `&token=${encodeURIComponent(AUTH_TOKEN)}` : "");
 
   const state = {
     iface: null,
@@ -197,7 +216,7 @@
 
   // -------------------------------------------------------------------- http
   async function api(path) {
-    const res = await fetch(appUrl(path), { headers: { Accept: "application/json" } });
+    const res = await fetch(appUrl(path), { headers: authHeaders({ Accept: "application/json" }) });
     if (!res.ok) {
       if (res.status === 401) showLogin();
       let message = `请求失败（HTTP ${res.status}）`;
@@ -961,7 +980,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="8">该时段没有端口级数据（端口统计仅保留近 7 天）</td></tr>`;
 
-    $("#exportRange").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&start=${data.start}&end=${data.end}&granularity=minute`;
+    $("#exportRange").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&start=${data.start}&end=${data.end}&granularity=minute${authQuery()}`;
     filterPortRows();
     if (state.portLookupPort) {
       fetchPortLookup(state.portLookupPort, data.start, data.end, true);
@@ -1026,7 +1045,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="9">暂无每日数据</td></tr>`;
     const nowSec = Math.floor(Date.now() / 1000);
-    $("#exportDaily").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=day&start=${nowSec - 400 * 86400}&end=${nowSec}`;
+    $("#exportDaily").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=day&start=${nowSec - 400 * 86400}&end=${nowSec}${authQuery()}`;
     // 让汇总行的小字与当前口径一致
     $("#dailyStats").classList.toggle("scope-lan", scope === "lan");
   }
@@ -1120,7 +1139,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="8">暂无每月数据</td></tr>`;
     const nowSec = Math.floor(Date.now() / 1000);
-    $("#exportMonthly").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=month&start=${nowSec - 400 * 86400}&end=${nowSec}`;
+    $("#exportMonthly").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=month&start=${nowSec - 400 * 86400}&end=${nowSec}${authQuery()}`;
   }
 
   function renderPorts(data) {
@@ -1560,12 +1579,13 @@
       hint.textContent = "修改中…";
       const res = await fetch(appUrl("/api/password"), {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json", Accept: "application/json" }),
         body: JSON.stringify({ current, new: next }),
       });
       const body = await res.json().catch(() => ({}));
       if (res.status === 401) showLogin();
       if (!res.ok) throw new Error(body.error || "修改失败");
+      setAuthToken(next);
       $("#passwordCurrent").value = "";
       $("#passwordNew").value = "";
       $("#passwordConfirm").value = "";
@@ -1618,7 +1638,7 @@
       };
       const res = await fetch(appUrl("/api/config"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify(patch),
       });
       const body = await res.json();
@@ -1821,6 +1841,17 @@
 
     $("#settingsForm").addEventListener("submit", saveSettings);
     $("#changePassword").addEventListener("click", changePassword);
+    ["passwordCurrent", "passwordNew", "passwordConfirm"].forEach((id) => {
+      const input = $("#" + id);
+      if (input) {
+        input.addEventListener("keydown", (event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            changePassword();
+          }
+        });
+      }
+    });
 
     window.addEventListener("resize", () => {
       if (state.live) renderLive(state.live);
@@ -1833,6 +1864,8 @@
   }
 
   function showLogin() {
+    AUTH_TOKEN = "";
+    try { window.sessionStorage.removeItem("netmeter_token"); } catch (err) { /* ignore */ }
     Object.values(state.timers || {}).forEach((timer) => clearInterval(timer));
     state.timers = {};
     appStarted = false;
@@ -1853,7 +1886,10 @@
   }
 
   async function fetchSession() {
-    const res = await fetch(appUrl("/api/session"), { headers: { Accept: "application/json" }, cache: "no-store" });
+    const res = await fetch(appUrl("/api/session"), {
+      headers: authHeaders({ Accept: "application/json" }),
+      cache: "no-store",
+    });
     if (!res.ok) throw new Error(`会话检查失败（HTTP ${res.status}）`);
     return res.json();
   }
@@ -1882,6 +1918,7 @@
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || "访问令牌不正确");
+        setAuthToken(token);
         input.value = "";
         hideLogin();
         await startApp();

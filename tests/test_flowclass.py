@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from netmeter.flowclass import classify_peer  # noqa: E402
+from netmeter.flowclass import PeerClassifier, classify_peer  # noqa: E402
 
 
 class FlowClassTests(unittest.TestCase):
@@ -37,6 +37,17 @@ class FlowClassTests(unittest.TestCase):
 
     def test_zone_id_stripped(self):
         self.assertEqual(classify_peer("fe80::1%eth0"), "lan")
+
+    def test_global_ipv6_on_local_prefix_is_lan(self):
+        from ipaddress import ip_network
+        nets = [ip_network("2408:8210:c30:efa1::/64")]
+        self.assertEqual(classify_peer("2408:8210:c30:efa1::42", lan_networks=nets), "lan")
+        self.assertEqual(classify_peer("2408:8210:c30:efa2::42", lan_networks=nets), "wan")
+
+    def test_neighbor_global_ipv6_is_lan(self):
+        peers = {"2408:8210:c30:efa1::42"}
+        self.assertEqual(PeerClassifier(peers).classify("2408:8210:c30:efa1::42"), "lan")
+        self.assertEqual(PeerClassifier(peers).classify("2001:4860:4860::8888"), "wan")
 
 
 if __name__ == "__main__":

@@ -64,7 +64,7 @@ def split_addr(text: str):
     return host, port
 
 
-def parse_ss_output(text: str) -> list:
+def parse_ss_output(text: str, classifier=None) -> list:
     """解析 ``ss -tin``（无表头或无 ``-H`` 均可）输出。"""
     sockets = []
     current = None  # type: SocketStat | None
@@ -92,7 +92,7 @@ def parse_ss_output(text: str) -> list:
                 peer_port=peer_port,
                 bytes_out=0,
                 bytes_in=0,
-                peer_class=classify_peer(peer_ip),
+                peer_class=(classifier.classify(peer_ip) if classifier else classify_peer(peer_ip)),
             )
             sockets.append(current)
         else:
@@ -114,7 +114,7 @@ def ss_available() -> bool:
     return shutil.which("ss") is not None
 
 
-def collect_sockets(timeout: float = 4.0):
+def collect_sockets(timeout: float = 4.0, classifier=None):
     """执行 ss 并返回 (sockets, error)。error 为 None 表示成功。"""
     if not ss_available():
         return [], "ss 命令不可用（iproute2 未安装）"
@@ -141,7 +141,7 @@ def collect_sockets(timeout: float = 4.0):
             )
             continue
         text = proc.stdout.decode("utf-8", "replace")
-        return parse_ss_output(text), None
+        return parse_ss_output(text, classifier), None
     return [], last_error or "ss 执行失败"
 
 
@@ -190,7 +190,7 @@ class PortTracker:
     def reset(self) -> None:
         self._prev = {}
 
-    def update(self, sockets: list, dt: float, ip_iface: dict | None = None, selected: str | None = None):
+    def update(self, sockets: list, dt: float, ip_iface: dict | None = None, selected: str | None = None, classifier=None):
         """返回端口与网卡聚合结果。
 
         ip_iface: {本地 IP: 网卡名}，用于把 socket 归到网卡；
@@ -238,7 +238,7 @@ class PortTracker:
 
             cls = sock.peer_class
             if cls not in ("lan", "wan"):
-                cls = classify_peer(sock.peer_ip)
+                cls = classifier.classify(sock.peer_ip) if classifier else classify_peer(sock.peer_ip)
             if iface:
                 entry = by_iface.setdefault(iface, _empty_iface())
                 entry["tx_%s_bytes" % cls] += d_out

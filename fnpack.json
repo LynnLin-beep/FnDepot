@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.7": {
+          "changelog": "修复电视/WebView 登录后 Cookie 被拦截导致无法进入：登录后用 X-Auth-Token 继续鉴权；内网识别加入本机网段与邻居表，修正全局 IPv6 影视流量被误判公网。",
+          "updated_at": "2026-12-14T21:46:59+08:00",
+          "os_min_version": "1.2.1200",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.7.fpk",
+              "sha256": "8073c948b4c84a61703ce93427f93cbe26f78de8c0cf3d5bf99e3bc0c5e92b90",
+              "size": 151255
+            }
+          }
+        },
         "1.4.6": {
           "changelog": "将访问密码移入设置页“运行设置”面板，与采样/保留参数放在同一区域；功能不变。",
           "updated_at": "2026-12-14T19:13:08+08:00",

@@ -26,8 +26,12 @@ CLASS_COLORS = {
 }
 
 
-def classify_peer(value) -> str:
-    """返回 ``lan`` / ``wan`` / ``unknown``。"""
+def classify_peer(value, lan_peers=None, lan_networks=None) -> str:
+    """返回 ``lan`` / ``wan`` / ``unknown``。
+
+    lan_peers/lan_networks 来自本机邻居表与本地接口网段；用于识别
+    “同链路但地址是全局 IPv6”的电视/NAS 互访，不能只按 RFC1918 判断。
+    """
     if value is None:
         return "unknown"
     text = str(value).strip()
@@ -39,6 +43,15 @@ def classify_peer(value) -> str:
     except ValueError:
         return "unknown"
 
+    if lan_peers and text in lan_peers:
+        return "lan"
+    if lan_networks:
+        for network in lan_networks:
+            try:
+                if addr in network:
+                    return "lan"
+            except (TypeError, ValueError):
+                continue
     if addr.version == 4 and addr in _CGNAT:
         return "wan"
     if addr.is_loopback:
@@ -50,8 +63,19 @@ def classify_peer(value) -> str:
     return "unknown"
 
 
-def is_private_peer(value) -> bool:
-    return classify_peer(value) == "lan"
+def is_private_peer(value, lan_peers=None, lan_networks=None) -> bool:
+    return classify_peer(value, lan_peers, lan_networks) == "lan"
+
+
+class PeerClassifier:
+    """把本地邻居/接口网段作为上下文注入到每条 socket 分类。"""
+
+    def __init__(self, peers=None, networks=None) -> None:
+        self.peers = set(peers or ())
+        self.networks = list(networks or ())
+
+    def classify(self, value) -> str:
+        return classify_peer(value, self.peers, self.networks)
 
 
 def split_known(lan: int, wan: int) -> int:

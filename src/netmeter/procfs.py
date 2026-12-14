@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import fcntl
+import ipaddress
 import os
 import socket
 import struct
+import subprocess
 from pathlib import Path
 
 PROC_NET_DEV = Path("/proc/net/dev")
@@ -161,6 +163,96 @@ def list_ifaces(prefixes=None) -> list:
             }
         )
     return out
+
+
+def _netmask_prefix(mask: str) -> int:
+    try:
+        value = int(mask, 16)
+    except ValueError:
+        return 0
+    return bin(value).count("1")
+
+
+def local_networks() -> list:
+    """本机接口直连网段（IPv4 + IPv6），用于识别同链路的全局 IPv6 对端。"""
+    networks = []
+    try:
+        lines = PROC_NET_ROUTE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in lines[1:]:
+        parts = line.split()
+        if len(parts) < 8:
+            continue
+        dest, mask = parts[1], parts[7]
+        prefix = _netmask_prefix(mask)
+        if prefix == 0:
+            continue
+        try:
+            dest_int = int(dest, 16)
+            addr = socket.inet_ntoa(struct.pack("<I", dest_int))
+            networks.append(ipaddress.ip_network("%s/%d" % (addr, prefix), strict=False))
+        except (OSError, ValueError):
+            continue
+    try:
+        lines = Path("/proc/net/if_inet6").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) < 6 or len(parts[0]) != 32:
+            continue
+        try:
+            addr = socket.inet_ntop(socket.AF_INET6, bytes.fromhex(parts[0]))
+            prefix = int(parts[2], 16)
+            network = ipaddress.ip_network("%s/%d" % (addr, prefix), strict=False)
+        except (OSError, ValueError):
+            continue
+        if network.is_loopback:
+            continue
+        networks.append(network)
+    return networks
+
+
+def lan_peers() -> set:
+    """邻居表中的本机直连对端（IPv4 ARP + IPv6 ND）。"""
+    peers = set()
+    try:
+        lines = Path("/proc/net/arp").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        lines = []
+    for line in lines[1:]:
+        parts = line.split()
+        if len(parts) >= 4:
+            try:
+                flags = int(parts[2], 16)
+            except ValueError:
+                flags = 0
+            if flags & 0x2 and parts[0] not in ("0.0.0.0",):
+                peers.add(parts[0])
+    # IPv6 邻居表 /proc 没有稳定文件，使用 iproute2；失败时仍可用本地网段兜底。
+    try:
+        proc = subprocess.run(
+            ["ip", "-6", "neigh", "show"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=1.5,
+            check=False,
+        )
+        text = proc.stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        text = ""
+    for line in text.splitlines():
+        if "lladdr" not in line or "FAILED" in line:
+            continue
+        addr = line.split()[0].split("%", 1)[0]
+        if addr and addr != "::":
+            peers.add(addr)
+    return peers
+
+
+def lan_context():
+    return lan_peers(), local_networks()
 
 
 def is_virtual(name: str, prefixes: list) -> bool:
