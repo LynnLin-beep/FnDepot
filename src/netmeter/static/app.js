@@ -1515,7 +1515,6 @@
     form.elements["raw_retention_days"].value = cfg.raw_retention_days || 3;
     form.elements["minute_retention_days"].value = cfg.minute_retention_days || 400;
     form.elements["port_retention_days"].value = cfg.port_retention_days || 7;
-    form.elements["token"].value = "";
 
     const risk = cfg.risk || {};
     const th = risk.thresholds || {};
@@ -1538,6 +1537,46 @@
     const [data] = await Promise.all([api("/api/config"), loadStatus()]);
     data.interfaces = (state.status && state.status.interfaces) || [];
     fillSettings(data);
+  }
+
+  async function changePassword() {
+    const current = String($("#passwordCurrent").value || "").trim();
+    const next = String($("#passwordNew").value || "").trim();
+    const confirm = String($("#passwordConfirm").value || "").trim();
+    const hint = $("#passwordHint");
+    hint.classList.remove("error");
+    const fail = (message) => {
+      hint.classList.add("error");
+      hint.textContent = message;
+      throw new Error(message);
+    };
+    try {
+      if (!current) fail("请输入当前访问密码");
+      if (next.length < 6 || !/[A-Za-z]/.test(next) || !/[0-9]/.test(next)) {
+        fail("新访问密码至少 6 位，且必须同时包含字母和数字");
+      }
+      if (next !== confirm) fail("两次输入的新密码不一致");
+      if (next === current) fail("新密码不能与当前密码相同");
+      hint.textContent = "修改中…";
+      const res = await fetch(appUrl("/api/password"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ current, new: next }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (res.status === 401) showLogin();
+      if (!res.ok) throw new Error(body.error || "修改失败");
+      $("#passwordCurrent").value = "";
+      $("#passwordNew").value = "";
+      $("#passwordConfirm").value = "";
+      hint.textContent = "访问密码已修改，当前登录已更新";
+      toast("访问密码已修改");
+    } catch (err) {
+      if (!hint.textContent || hint.textContent === "修改中…") {
+        hint.classList.add("error");
+        hint.textContent = err.message;
+      }
+    }
   }
 
   async function saveSettings(event) {
@@ -1577,8 +1616,6 @@
           cooldown_minutes: Number(form.elements["alert_cooldown"].value) || 180,
         },
       };
-      const tokenValue = String(form.elements["token"].value || "").trim();
-      if (tokenValue) patch.token = tokenValue;
       const res = await fetch(appUrl("/api/config"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1783,6 +1820,7 @@
     });
 
     $("#settingsForm").addEventListener("submit", saveSettings);
+    $("#changePassword").addEventListener("click", changePassword);
 
     window.addEventListener("resize", () => {
       if (state.live) renderLive(state.live);

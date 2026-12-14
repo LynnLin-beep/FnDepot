@@ -649,6 +649,25 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error_json(401, "缺少或错误的访问令牌")
             return
 
+        if path == "/api/password":
+            current = str(payload.get("current") or "")
+            new = str(payload.get("new") or "")
+            token = str(self.app.cfg.get("token") or "")
+            if not current or not token or not hmac.compare_digest(current, token):
+                self.send_error_json(403, "当前访问密码不正确")
+                return
+            if not valid_access_token(new):
+                self.send_error_json(400, "新访问密码至少 6 位，且必须同时包含字母和数字")
+                return
+            if hmac.compare_digest(new, token):
+                self.send_error_json(400, "新访问密码不能与当前密码相同")
+                return
+            self.app.cfg.update({"token": new})
+            self.send_json({"ok": True}, extra={
+                "Set-Cookie": "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
+                % quote(new, safe="")
+            })
+            return
         if path == "/api/config":
             try:
                 patch = sanitize_config_patch(payload)

@@ -85,6 +85,7 @@ class UiStaticTests(unittest.TestCase):
             "/api/session",
             "/api/login",
             "/api/logout",
+            "/api/password",
         }
         found = set(re.findall(r"`(/api/[a-z_.]+)|[\"'](/api/[a-z_.]+)", self.js))
         flat = {a or b for a, b in found}

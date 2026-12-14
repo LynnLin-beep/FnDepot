@@ -308,6 +308,49 @@ class WebApiTests(unittest.TestCase):
             urllib.request.urlopen(req, timeout=10)
         self.assertEqual(ctx.exception.code, 403)
 
+    def test_change_password(self):
+        old = self.token
+        new = "newpass123"
+
+        def change(token, current, candidate, confirm=None):
+            req = urllib.request.Request(
+                self.base + "/api/password",
+                data=json.dumps({"current": current, "new": candidate}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Auth-Token": token,
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+
+        # 当前密码错误 / 新密码太弱
+        for payload in (("wrong", new), (old, "abcdef"), (old, "123456")):
+            req = urllib.request.Request(
+                self.base + "/api/password",
+                data=json.dumps({"current": payload[0], "new": payload[1]}).encode("utf-8"),
+                headers={"Content-Type": "application/json", "X-Auth-Token": old},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=10)
+            self.assertIn(ctx.exception.code, (400, 403))
+
+        status, body = change(old, old, new)
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.__class__.token = new
+        try:
+            self.assertEqual(self.get("/api/status")["app"], "netmeter")
+            req = urllib.request.Request(self.base + "/api/status", headers={"X-Auth-Token": old})
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req, timeout=10)
+            self.assertEqual(ctx.exception.code, 401)
+        finally:
+            change(new, new, old)
+            self.__class__.token = old
+
     def test_token_protection(self):
         self.cfg.update({"token": "s3cret7"})
         try:

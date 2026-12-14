@@ -467,9 +467,6 @@
         <label class="field"><span>日上行告警（GB）</span><input type="number" min="1" step="1" name="alert_daily"></label>
         <label class="field"><span>风险分告警</span><input type="number" min="1" max="100" step="1" name="alert_score"></label>
         <label class="field"><span>冷却时间（分钟）</span><input type="number" min="1" name="alert_cooldown"></label>
-        <label class="field"><span>修改访问令牌（留空不修改）</span><input type="password" name="token" autocomplete="new-password" placeholder="至少 8 位；留空保留当前令牌">
-          <small>所有 API 都需要登录；令牌丢失可查看数据目录下的 access_token 文件</small>
-        </label>
       </div>
 
       <div class="settings-foot">
@@ -477,6 +474,19 @@
         <span class="save-hint" id="saveHint"></span>
       </div>
     </form>
+
+    <article class="panel" id="passwordPanel">
+      <header class="panel-head"><div><h2>访问密码</h2><p>修改后当前登录会自动更新，其他已登录会话立即失效</p></div></header>
+      <div class="form-grid">
+        <label class="field"><span>当前访问密码</span><input type="password" id="passwordCurrent" autocomplete="current-password" placeholder="输入当前密码"></label>
+        <label class="field"><span>新访问密码</span><input type="password" id="passwordNew" autocomplete="new-password" placeholder="至少 6 位，含字母和数字"></label>
+        <label class="field"><span>确认新访问密码</span><input type="password" id="passwordConfirm" autocomplete="new-password" placeholder="再次输入新密码"></label>
+      </div>
+      <div class="settings-foot">
+        <button type="button" class="btn primary" id="changePassword">修改访问密码</button>
+        <span class="save-hint" id="passwordHint"></span>
+      </div>
+    </article>
 
     <article class="panel about">
       <header class="panel-head"><div><h2>运行信息</h2></div></header>
