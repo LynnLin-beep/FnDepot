@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.8": {
+          "changelog": "接入飞牛统一网关（Unix Socket /app/netmeter），桌面与手机 App 窗口走同源网关，保留独立 HTTP 端口；修复 HTTPS 飞牛窗口嵌 HTTP 端口导致打不开。",
+          "updated_at": "2026-12-15T07:46:53+08:00",
+          "os_min_version": "1.2.1200",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.8.fpk",
+              "sha256": "1d81ea37cf90adb660d80e7656caf3aa6abc844f6c9763e3d09e18dff42079b7",
+              "size": 151678
+            }
+          }
+        },
         "1.4.7": {
           "changelog": "修复电视/WebView 登录后 Cookie 被拦截导致无法进入：登录后用 X-Auth-Token 继续鉴权；内网识别加入本机网段与邻居表，修正全局 IPv6 影视流量被误判公网。",
           "updated_at": "2026-12-14T21:46:59+08:00",

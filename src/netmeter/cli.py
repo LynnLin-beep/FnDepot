@@ -21,7 +21,7 @@ from .risk import RiskEngine
 from .sampler import Sampler
 from .sockets import collect_sockets, ss_available
 from .store import Store, local_midnight
-from .web import make_server
+from .web import make_server, make_unix_server
 
 
 def _log_factory(path: str | None):
@@ -63,6 +63,16 @@ def cmd_serve(args) -> int:
         print("请检查端口是否被占用，或使用 --port 指定其它端口。", file=sys.stderr)
         return 2
 
+    unixd = None
+    if getattr(args, "socket", None):
+        try:
+            unixd, _ = make_unix_server(cfg, store, sampler, args.socket, app=app)
+            threading.Thread(target=unixd.serve_forever, kwargs={"poll_interval": 0.5}, daemon=True).start()
+        except OSError as exc:
+            print("无法监听统一网关 Socket %s —— %s" % (args.socket, exc), file=sys.stderr)
+            httpd.server_close()
+            return 2
+
     if args.pid_file:
         try:
             Path(args.pid_file).write_text(str(os.getpid()), encoding="utf-8")
@@ -72,6 +82,8 @@ def cmd_serve(args) -> int:
     sampler.start()
     host_for_url = "127.0.0.1" if bind in ("0.0.0.0", "::") else bind
     logger("NetMeter %s 已启动: http://%s:%s/ （数据目录 %s）" % (__version__, host_for_url, port, cfg.dir))
+    if unixd is not None:
+        logger("统一网关已监听: %s" % args.socket)
 
     stopping = {"flag": False}
 
@@ -83,6 +95,8 @@ def cmd_serve(args) -> int:
         sampler.stop()
         # shutdown() 会等待 serve_forever 退出，不能在主线程的信号处理里直接调用
         threading.Thread(target=httpd.shutdown, daemon=True).start()
+        if unixd is not None:
+            threading.Thread(target=unixd.shutdown, daemon=True).start()
 
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
@@ -95,6 +109,15 @@ def cmd_serve(args) -> int:
             httpd.server_close()
         except OSError:
             pass
+        if unixd is not None:
+            try:
+                unixd.server_close()
+            except OSError:
+                pass
+            try:
+                Path(args.socket).unlink()
+            except OSError:
+                pass
         if args.pid_file:
             try:
                 Path(args.pid_file).unlink()
@@ -388,6 +411,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--port", type=int, default=None, help="监听端口，默认读配置/18473")
     serve.add_argument("--pid-file", default=None)
     serve.add_argument("--log-file", default=None)
+    serve.add_argument("--socket", default=None, help="统一网关 Unix Socket 路径（可选）")
     serve.set_defaults(func=cmd_serve)
 
     sample = sub.add_parser("sample", help="单次采样并打印实时速率")

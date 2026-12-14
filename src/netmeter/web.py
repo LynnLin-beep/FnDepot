@@ -8,6 +8,7 @@ import io
 import json
 import mimetypes
 import os
+import socketserver
 import threading
 import time
 import traceback
@@ -388,8 +389,12 @@ class Handler(BaseHTTPRequestHandler):
         site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
         return site != "cross-site"
 
+    def _client_key(self) -> str:
+        addr = self.client_address
+        return str(addr[0]) if isinstance(addr, tuple) else "unix"
+
     def _login_limited(self) -> bool:
-        ip = self.client_address[0]
+        ip = self._client_key()
         now = time.time()
         with self.app.login_lock:
             attempts = [t for t in self.app.login_failures.get(ip, []) if now - t < 300]
@@ -397,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
             return len(attempts) >= 5
 
     def _login_failed(self) -> None:
-        ip = self.client_address[0]
+        ip = self._client_key()
         with self.app.login_lock:
             self.app.login_failures.setdefault(ip, []).append(time.time())
 
@@ -779,11 +784,39 @@ def sanitize_config_patch(payload: dict) -> dict:
     return patch
 
 
-def make_server(cfg, store, sampler, host: str | None = None, port: int | None = None):
-    app = App(cfg, store, sampler)
-    handler = type("BoundHandler", (Handler,), {"app": app})
+class ThreadingUnixHTTPServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def _handler_for(app):
+    return type("BoundHandler", (Handler,), {"app": app})
+
+
+def make_server(cfg, store, sampler, host: str | None = None, port: int | None = None, app=None):
+    app = app or App(cfg, store, sampler)
+    handler = _handler_for(app)
     host = host or str(cfg.get("bind", "0.0.0.0"))
     port = int(cfg.get("port", 18473)) if port is None else int(port)
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
+    return httpd, app
+
+
+def make_unix_server(cfg, store, sampler, socket_path, app=None):
+    """统一网关入口：在 target/app.sock 提供同一个 HTTP 应用。"""
+    app = app or App(cfg, store, sampler)
+    handler = _handler_for(app)
+    path = Path(socket_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if path.exists() or path.is_symlink():
+            path.unlink()
+    except OSError:
+        pass
+    httpd = ThreadingUnixHTTPServer(str(path), handler)
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
     return httpd, app

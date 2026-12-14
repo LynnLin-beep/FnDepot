@@ -53,7 +53,10 @@ class PackagingTests(unittest.TestCase):
             self.assertIn("server/netmeter/static/index.html", names)
             self.assertIn("ui/config", names)
             ui = json.loads(app.extractfile("ui/config").read().decode("utf-8"))
-            self.assertEqual(ui[".url"]["netmeter.main"]["port"], "${wizard_port}")
+            entry = ui[".url"]["netmeter.main"]
+            self.assertEqual(entry["gatewayPrefix"], "/app/netmeter")
+            self.assertEqual(entry["gatewaySocket"], "app.sock")
+            self.assertEqual(entry["url"], "/app/netmeter")
 
 
 if __name__ == "__main__":

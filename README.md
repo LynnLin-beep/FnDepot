@@ -4,7 +4,7 @@
 
 | 应用 | 当前版本 | 分类 | 端口 | 安装包 | 详情 |
 | --- | --- | --- | --- | --- | --- |
-| **流量哨兵 · NetMeter** | 1.4.7 | 系统工具 | 18473 | [netmeter-1.4.7.fpk](netmeter/fpk/netmeter-1.4.7.fpk) | [README](netmeter/README.md) |
+| **流量哨兵 · NetMeter** | 1.4.8 | 系统工具 | 18473 | [netmeter-1.4.8.fpk](netmeter/fpk/netmeter-1.4.8.fpk) | [README](netmeter/README.md) |
 | **日摊 · 生活成本账本** | 1.2.2 | 生活服务 | 8897 | [dailycost-1.2.2.fpk](dailycost/fpk/dailycost-1.2.2.fpk) | [README](dailycost/README.md) |
 
 > NetMeter 看网卡/端口流量与 PCDN 风险；日摊把一次性支出摊到每天，算日均成本、电费与回本进度。
@@ -39,6 +39,7 @@ https://github.com/LynnLin-beep/FnDepot
 
 ## 版本说明
 
+- **1.4.8**：接入飞牛统一网关（Unix Socket `/app/netmeter`），桌面窗口/手机 App 走同源网关，保留独立 HTTP 端口；修复 HTTPS 飞牛窗口嵌 HTTP 端口打不开。
 - **1.4.7**：修复电视/WebView 登录后 Cookie 被拦截导致访问密码正确也无法进入（登录后用 X-Auth-Token 继续鉴权）；内网识别加入本地网段与邻居表，修正全局 IPv6 影视流量误判公网。
 - **1.4.6**：访问密码移入设置页“运行设置”面板，与采样/保留参数同一区域，功能不变。
 - **1.4.5**：设置页新增“修改访问密码”：校验当前密码、新密码格式与确认值，修改后当前登录自动更新、其他会话失效。
@@ -108,7 +109,9 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ## 安装到飞牛 fnOS
 
-安装包：`netmeter/fpk/netmeter-1.4.7.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，端口 **18473**）。
+安装包：`netmeter/fpk/netmeter-1.4.8.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，独立 HTTP 端口 **18473**）。
+
+桌面/手机 App 窗口走飞牛统一网关 `/app/netmeter`（Unix Socket `target/app.sock`）；独立浏览器访问仍可用 `http://<NAS-IP>:18473/`。
 
 1. 打开 fnOS「应用中心 → 手动安装」，选择该 `.fpk`，选择存储卷，等待安装完成。
 2. 安装向导要求设置访问令牌（至少 6 位且包含字母和数字），请保存好；首次打开应用先登录。
@@ -131,7 +134,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 本仓库 `netmeter/fpk/*.fpk` 是**未签名包**（`fnpack build --nosign`），用于本地安装与自用。
 按社区实践，未签名包可以在「应用中心 → 手动安装」中导入（系统会提示"未经验证的应用"，确认后继续），
-也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.4.7.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
+也可以用 `appcenter-cli install-fpk /path/to/netmeter-1.4.8.fpk` 安装；具体提示与策略以你的 fnOS 版本为准。
 如果要公开分发或上架，建议签名：
 
 1. 在打包机器上导入飞牛开发者证书：
@@ -320,12 +323,12 @@ dailycost/
       "is_docker": false,
       "service_port": "18473",
       "releases": {
-        "1.4.7": {
+        "1.4.8": {
           "packages": {
             "all": {
-              "download_url": "./netmeter/fpk/netmeter-1.4.7.fpk",
+              "download_url": "./netmeter/fpk/netmeter-1.4.8.fpk",
               "sha256": "…",
-              "size": 151255
+              "size": 151678
             }
           }
         }

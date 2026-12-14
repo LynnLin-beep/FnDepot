@@ -80,9 +80,10 @@ start_service() {
     fi
 
     rm -f "${PID_FILE}"
-    log_msg "starting: $py -m netmeter serve --bind 0.0.0.0 --port ${PORT} (app=${APP_DIR}, var=${VAR_DIR})"
+    mkdir -p "${APP_DIR}" 2>/dev/null
+    log_msg "starting: $py -m netmeter serve --bind 0.0.0.0 --port ${PORT} --socket ${APP_DIR}/app.sock (app=${APP_DIR}, var=${VAR_DIR})"
     nohup "$py" -m netmeter serve --bind 0.0.0.0 --port "${PORT}" --pid-file "${PID_FILE}" \
-        >> "${LOG_FILE}" 2>&1 &
+        --socket "${APP_DIR}/app.sock" >> "${LOG_FILE}" 2>&1 &
 
     local i=0
     while [ "$i" -lt 20 ]; do

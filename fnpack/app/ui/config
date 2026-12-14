@@ -4,9 +4,10 @@
             "title": "流量哨兵",
             "icon": "images/icon_{0}.png",
             "type": "iframe",
-            "protocol": "http",
-            "port": "${wizard_port}",
-            "url": "/",
+            "protocol": "",
+            "gatewayPrefix": "/app/netmeter",
+            "gatewaySocket": "app.sock",
+            "url": "/app/netmeter",
             "allUsers": true
         }
     }

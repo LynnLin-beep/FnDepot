@@ -231,7 +231,10 @@ def verify_fpk(path: Path, version: str) -> dict:
                 raise SystemExit("app.tgz 中的 %s 与源码不一致" % rel)
         ui_config = json.loads(app_tar.extractfile("ui/config").read().decode("utf-8"))
         entry = ui_config[".url"]["netmeter.main"]
-        if str(entry.get("port")) != str(manifest["service_port"]):
+        if entry.get("gatewayPrefix"):
+            if not entry.get("gatewaySocket"):
+                raise SystemExit("统一网关入口缺少 gatewaySocket")
+        elif str(entry.get("port")) != str(manifest["service_port"]):
             raise SystemExit("桌面入口端口与 manifest.service_port 不一致")
         with tempfile.TemporaryDirectory() as tmp:
             try:
