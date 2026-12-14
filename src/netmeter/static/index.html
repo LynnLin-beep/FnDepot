@@ -425,7 +425,7 @@
   <!-- ============================ 设置 ============================ -->
   <section class="tab-panel" id="tab-settings">
     <form class="panel settings" id="settingsForm">
-      <header class="panel-head"><div><h2>采集与展示</h2><p>保存后立即生效（采样间隔与网卡下一次采样时应用）</p></div></header>
+      <header class="panel-head"><div><h2>运行设置</h2><p>采集、展示与访问密码；保存后立即生效（采样参数下一次采样时应用）</p></div></header>
       <div class="form-grid">
         <label class="field"><span>默认网卡</span>
           <select name="iface" id="settingsIface"><option value="auto">自动（默认路由网卡）</option></select>
@@ -448,6 +448,17 @@
         <label class="field"><span>原始采样保留（天）</span><input type="number" min="1" max="365" name="raw_retention_days"></label>
         <label class="field"><span>分钟数据保留（天）</span><input type="number" min="1" max="3650" name="minute_retention_days"></label>
         <label class="field"><span>端口数据保留（天）</span><input type="number" min="1" max="365" name="port_retention_days"></label>
+      </div>
+
+      <header class="panel-head"><div><h2>访问密码</h2><p>修改后当前登录会自动更新，其他已登录会话立即失效</p></div></header>
+      <div class="form-grid">
+        <label class="field"><span>当前访问密码</span><input type="password" id="passwordCurrent" autocomplete="current-password" placeholder="输入当前密码"></label>
+        <label class="field"><span>新访问密码</span><input type="password" id="passwordNew" autocomplete="new-password" placeholder="至少 6 位，含字母和数字"></label>
+        <label class="field"><span>确认新访问密码</span><input type="password" id="passwordConfirm" autocomplete="new-password" placeholder="再次输入新密码"></label>
+      </div>
+      <div class="settings-foot">
+        <button type="button" class="btn primary" id="changePassword">修改访问密码</button>
+        <span class="save-hint" id="passwordHint"></span>
       </div>
 
       <header class="panel-head"><div><h2>风险阈值</h2><p>越接近这些阈值，对应因子得分越高</p></div></header>
@@ -474,19 +485,6 @@
         <span class="save-hint" id="saveHint"></span>
       </div>
     </form>
-
-    <article class="panel" id="passwordPanel">
-      <header class="panel-head"><div><h2>访问密码</h2><p>修改后当前登录会自动更新，其他已登录会话立即失效</p></div></header>
-      <div class="form-grid">
-        <label class="field"><span>当前访问密码</span><input type="password" id="passwordCurrent" autocomplete="current-password" placeholder="输入当前密码"></label>
-        <label class="field"><span>新访问密码</span><input type="password" id="passwordNew" autocomplete="new-password" placeholder="至少 6 位，含字母和数字"></label>
-        <label class="field"><span>确认新访问密码</span><input type="password" id="passwordConfirm" autocomplete="new-password" placeholder="再次输入新密码"></label>
-      </div>
-      <div class="settings-foot">
-        <button type="button" class="btn primary" id="changePassword">修改访问密码</button>
-        <span class="save-hint" id="passwordHint"></span>
-      </div>
-    </article>
 
     <article class="panel about">
       <header class="panel-head"><div><h2>运行信息</h2></div></header>

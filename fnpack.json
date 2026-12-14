@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.6": {
+          "changelog": "将访问密码移入设置页“运行设置”面板，与采样/保留参数放在同一区域；功能不变。",
+          "updated_at": "2026-12-14T19:13:08+08:00",
+          "os_min_version": "1.2.1200",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.6.fpk",
+              "sha256": "097a9e08a34c8d2d96db2237affa256de3753114ccc868c4d4fb60df485e19ce",
+              "size": 150096
+            }
+          }
+        },
         "1.4.5": {
           "changelog": "设置页新增修改访问密码：校验当前密码与新密码格式，修改后当前登录自动更新、其他会话失效；保留 1.4.4 的可配置端口、6 位访问码与 WebView 修复。",
           "updated_at": "2026-12-14T19:07:25+08:00",
