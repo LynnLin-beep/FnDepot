@@ -18,7 +18,7 @@
       "run_as": "package",
       "install_type": "",
       "is_docker": false,
-      "service_port": "8899",
+      "service_port": "18473",
       "categories": [
         "系统工具"
       ],
