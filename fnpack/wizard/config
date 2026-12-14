@@ -1,0 +1,18 @@
+[
+  {
+    "stepTitle": "服务端口",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "服务端口",
+        "initValue": "18473",
+        "helpText": "修改后保存并重启应用生效；请同步调整访问地址。建议使用 1024-65535 之间不常见的端口。",
+        "rules": [
+          { "required": true, "message": "必须设置服务端口" },
+          { "pattern": "^[0-9]{4,5}$", "message": "端口必须是 4-5 位数字" }
+        ]
+      }
+    ]
+  }
+]

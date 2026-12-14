@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>流量哨兵 · NetMeter</title>
 <meta name="description" content="网卡与端口实时速率、区间流量统计、每日/每月汇总，以及 PCDN 封宽带风险自检。">
-<link rel="icon" href="/static/icon_64.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="static/icon_64.png">
+<link rel="stylesheet" href="static/style.css">
 </head>
 <body>
 <div class="backdrop" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="grid-lines"></span></div>
@@ -254,7 +254,7 @@
         <button data-days="90">90 天</button>
         <button data-days="365">365 天</button>
       </div>
-      <a class="btn ghost" id="exportDaily" href="/api/export.csv?granularity=day" download>导出日汇总 CSV</a>
+      <a class="btn ghost" id="exportDaily" href="api/export.csv?granularity=day" download>导出日汇总 CSV</a>
     </div>
     <div class="stat-row" id="dailyStats">
       <div class="stat"><span>合计上行</span><strong id="dailyTxTotal">—</strong><small id="dailyTxAvg">—</small></div>
@@ -292,7 +292,7 @@
         <button data-months="6">6 个月</button>
         <button data-months="12" class="active">12 个月</button>
       </div>
-      <a class="btn ghost" id="exportMonthly" href="/api/export.csv?granularity=month" download>导出月汇总 CSV</a>
+      <a class="btn ghost" id="exportMonthly" href="api/export.csv?granularity=month" download>导出月汇总 CSV</a>
     </div>
     <div class="stat-row" id="monthlyStats">
       <div class="stat"><span>本年上行</span><strong id="yearTx">—</strong><small id="yearTxSub">—</small><small id="yearTxSplit">—</small></div>
@@ -551,6 +551,6 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/static/app.js"></script>
+<script src="static/app.js"></script>
 </body>
 </html>

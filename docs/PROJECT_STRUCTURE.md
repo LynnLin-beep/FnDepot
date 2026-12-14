@@ -17,7 +17,7 @@ fnos_net/
 │   ├── ICON_256.PNG            # 256×256 图标（源索引使用此图）
 │   ├── README.md               # 应用详情页 README
 │   └── fpk/
-│       └── netmeter-1.4.3.fpk
+│       └── netmeter-1.4.4.fpk
 ├── src/netmeter/               # 应用源码（纯标准库）
 │   ├── __init__.py
 │   ├── __main__.py
@@ -79,7 +79,7 @@ fnos_net/
 | --- | --- |
 | `apps.netmeter.display_name` / `desc` | `fnpack/manifest` |
 | `platform` | `manifest.platform`（当前 `all`） |
-| `service_port` | `manifest.service_port`（8899） |
+| `service_port` | `manifest.service_port`（18473） |
 | `run_as` | `config/privilege` 的 `defaults.run-as`（package） |
 | `install_type` | `manifest.install_type`（空 = 用户选择存储卷） |
 | `is_docker` | 固定 `false`（原生 Python 应用） |

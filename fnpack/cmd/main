@@ -5,7 +5,7 @@ set -u
 
 APP_DIR="${TRIM_APPDEST:-$(cd "$(dirname "$0")/.." && pwd)/target}"
 VAR_DIR="${TRIM_PKGVAR:-/var/apps/netmeter/var}"
-PORT="${TRIM_SERVICE_PORT:-8899}"
+PORT="${wizard_port:-${TRIM_SERVICE_PORT:-18473}}"
 LOG_FILE="${VAR_DIR}/netmeter.log"
 PID_FILE="${VAR_DIR}/netmeter.pid"
 

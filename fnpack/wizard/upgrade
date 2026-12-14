@@ -1,14 +1,30 @@
 [
   {
+    "stepTitle": "服务端口",
+    "items": [
+      {
+        "type": "text",
+        "field": "wizard_port",
+        "label": "服务端口（可留空保留默认）",
+        "initValue": "8899",
+        "helpText": "保留 8899 可沿用旧端口；填写新端口后应用入口会切换。建议使用不常见端口。",
+        "rules": [
+          { "pattern": "^[0-9]{4,5}$", "message": "端口必须是 4-5 位数字" }
+        ]
+      }
+    ]
+  },
+  {
     "stepTitle": "访问鉴权",
     "items": [
       {
         "type": "password",
         "field": "wizard_access_token",
         "label": "新的访问令牌（可留空）",
-        "helpText": "留空则保留现有令牌；填写则更新。至少 12 位。",
+        "helpText": "留空则保留现有令牌；填写则更新。至少 6 位，必须同时包含字母和数字。",
         "rules": [
-          { "min": 12, "message": "访问令牌至少 12 位" }
+          { "min": 6, "message": "访问令牌至少 6 位" },
+          { "pattern": "^(?=.*[A-Za-z])(?=.*[0-9]).{6,}$", "message": "访问令牌必须同时包含字母和数字" }
         ]
       }
     ]

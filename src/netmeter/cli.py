@@ -53,7 +53,7 @@ def cmd_serve(args) -> int:
     cfg, store = _open(args)
     logger = _log_factory(args.log_file)
     bind = args.bind or cfg.get("bind", "0.0.0.0")
-    port = int(args.port or cfg.get("port", 8899))
+    port = int(args.port or cfg.get("port", 18473))
 
     sampler = Sampler(cfg, store, logger)
     try:
@@ -324,7 +324,7 @@ def cmd_doctor(args) -> int:
     except Exception as exc:  # noqa: BLE001
         print("  [FAIL] 数据库初始化失败：%s" % exc)
         problems += 1
-    port = int(cfg.get("port", 8899))
+    port = int(cfg.get("port", 18473))
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         sock.bind(("0.0.0.0", port))
@@ -385,7 +385,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     serve = sub.add_parser("serve", help="启动 Web 服务（含采样线程）")
     serve.add_argument("--bind", default=None, help="监听地址，默认 0.0.0.0")
-    serve.add_argument("--port", type=int, default=None, help="监听端口，默认读配置/8899")
+    serve.add_argument("--port", type=int, default=None, help="监听端口，默认读配置/18473")
     serve.add_argument("--pid-file", default=None)
     serve.add_argument("--log-file", default=None)
     serve.set_defaults(func=cmd_serve)

@@ -29,6 +29,13 @@
   };
   const SCOPE_NAMES = { all: "全部", wan: "公网", lan: "内网" };
 
+  const APP_PREFIX = (() => {
+    const marker = "/app/netmeter";
+    const path = window.location.pathname;
+    return path === marker || path.startsWith(marker + "/") ? marker : "";
+  })();
+  const appUrl = (path) => APP_PREFIX + path;
+
   const state = {
     iface: null,
     status: null,
@@ -190,7 +197,7 @@
 
   // -------------------------------------------------------------------- http
   async function api(path) {
-    const res = await fetch(path, { headers: { Accept: "application/json" } });
+    const res = await fetch(appUrl(path), { headers: { Accept: "application/json" } });
     if (!res.ok) {
       if (res.status === 401) showLogin();
       let message = `请求失败（HTTP ${res.status}）`;
@@ -954,7 +961,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="8">该时段没有端口级数据（端口统计仅保留近 7 天）</td></tr>`;
 
-    $("#exportRange").href = `/api/export.csv?${ifaceQuery()}&start=${data.start}&end=${data.end}&granularity=minute`;
+    $("#exportRange").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&start=${data.start}&end=${data.end}&granularity=minute`;
     filterPortRows();
     if (state.portLookupPort) {
       fetchPortLookup(state.portLookupPort, data.start, data.end, true);
@@ -1019,7 +1026,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="9">暂无每日数据</td></tr>`;
     const nowSec = Math.floor(Date.now() / 1000);
-    $("#exportDaily").href = `/api/export.csv?${ifaceQuery()}&granularity=day&start=${nowSec - 400 * 86400}&end=${nowSec}`;
+    $("#exportDaily").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=day&start=${nowSec - 400 * 86400}&end=${nowSec}`;
     // 让汇总行的小字与当前口径一致
     $("#dailyStats").classList.toggle("scope-lan", scope === "lan");
   }
@@ -1113,7 +1120,7 @@
           .join("")
       : `<tr class="empty-row"><td colspan="8">暂无每月数据</td></tr>`;
     const nowSec = Math.floor(Date.now() / 1000);
-    $("#exportMonthly").href = `/api/export.csv?${ifaceQuery()}&granularity=month&start=${nowSec - 400 * 86400}&end=${nowSec}`;
+    $("#exportMonthly").href = `${appUrl("/api/export.csv")}?${ifaceQuery()}&granularity=month&start=${nowSec - 400 * 86400}&end=${nowSec}`;
   }
 
   function renderPorts(data) {
@@ -1572,7 +1579,7 @@
       };
       const tokenValue = String(form.elements["token"].value || "").trim();
       if (tokenValue) patch.token = tokenValue;
-      const res = await fetch("/api/config", {
+      const res = await fetch(appUrl("/api/config"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
@@ -1808,7 +1815,7 @@
   }
 
   async function fetchSession() {
-    const res = await fetch("/api/session", { headers: { Accept: "application/json" }, cache: "no-store" });
+    const res = await fetch(appUrl("/api/session"), { headers: { Accept: "application/json" }, cache: "no-store" });
     if (!res.ok) throw new Error(`会话检查失败（HTTP ${res.status}）`);
     return res.json();
   }
@@ -1830,7 +1837,7 @@
       button.disabled = true;
       error.hidden = true;
       try {
-        const res = await fetch("/api/login", {
+        const res = await fetch(appUrl("/api/login"), {
           method: "POST",
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ token }),

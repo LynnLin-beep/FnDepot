@@ -10,15 +10,25 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import secrets
 import threading
 from pathlib import Path
+
+DEFAULT_PORT = 18473
+TOKEN_RE = re.compile(r"^(?=.*[A-Za-z])(?=.*[0-9]).{6,}$")
+
+
+def valid_access_token(token: str) -> bool:
+    """访问令牌：至少 6 位，且同时包含字母和数字。"""
+    return bool(TOKEN_RE.match(str(token or "")))
+
 
 DEFAULT_CONFIG = {
     "iface": "auto",
     "sample_interval": 5,
     "bind": "0.0.0.0",
-    "port": 8899,
+    "port": DEFAULT_PORT,
     "ports_enabled": True,
     "exclude_iface_prefixes": [
         "lo",
@@ -151,7 +161,10 @@ class Config:
         token = env_token or file_token or current
         generated = False
         if not token:
-            token = secrets.token_urlsafe(24)
+            while True:
+                token = secrets.token_urlsafe(24)
+                if valid_access_token(token):
+                    break
             generated = True
         self._data["token"] = token
         if generated or token != file_token:

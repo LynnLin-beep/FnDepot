@@ -38,7 +38,7 @@ class FnDepotSourceTests(unittest.TestCase):
         self.assertEqual(self.app["run_as"], "package")
         self.assertEqual(self.app["install_type"], "")
         self.assertFalse(self.app["is_docker"])
-        self.assertEqual(self.app["service_port"], "8899")
+        self.assertEqual(self.app["service_port"], "18473")
         self.assertTrue(self.app["icon_url"].startswith("./netmeter/"))
         self.assertTrue(self.app["readme_url"].startswith("./netmeter/"))
 
@@ -56,7 +56,7 @@ class FnDepotSourceTests(unittest.TestCase):
         self.assertEqual(manifest["appname"], "netmeter")
         self.assertEqual(manifest["version"], __version__)
         self.assertEqual(manifest["platform"], "all")
-        self.assertEqual(manifest["service_port"], "8899")
+        self.assertEqual(manifest["service_port"], "${wizard_port}")
         self.assertEqual(manifest["desktop_applaunchname"], "netmeter.main")
 
     def test_validate_source(self):

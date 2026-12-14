@@ -60,6 +60,15 @@ class WebApiTests(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=10) as resp:
             return resp.status, json.loads(resp.read().decode("utf-8"))
 
+    def test_token_format(self):
+        from netmeter.config import valid_access_token
+        self.assertTrue(valid_access_token("abc123"))
+        self.assertTrue(valid_access_token("A1b2c3d4"))
+        self.assertFalse(valid_access_token("abcdef"))
+        self.assertFalse(valid_access_token("123456"))
+        self.assertFalse(valid_access_token("a1"))
+        self.assertFalse(valid_access_token(""))
+
     def test_health(self):
         data = self.get("/api/health")
         self.assertTrue(data["ok"])
@@ -228,12 +237,22 @@ class WebApiTests(unittest.TestCase):
         status, body, headers = self.get("/", raw=True)
         self.assertEqual(status, 200)
         self.assertIn("流量哨兵".encode("utf-8"), body)
-        self.assertIn(b"/static/app.js", body)
+        self.assertIn(b"static/app.js", body)
         status, js, _ = self.get("/static/app.js", raw=True)
         self.assertIn(b"NetMeter", js)
         css_status, css, _ = self.get("/static/style.css", raw=True)
         self.assertEqual(css_status, 200)
         self.assertIn(b"--bg", css)
+
+    def test_app_path_prefix(self):
+        status, body, _ = self.get("/app/netmeter/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(b"static/app.js", body)
+        status, js, _ = self.get("/app/netmeter/static/app.js", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(b"NetMeter", js)
+        data = self.get("/app/netmeter/api/status")
+        self.assertEqual(data["app"], "netmeter")
 
     def test_static_traversal(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
@@ -290,23 +309,23 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(ctx.exception.code, 403)
 
     def test_token_protection(self):
-        self.cfg.update({"token": "s3cret"})
+        self.cfg.update({"token": "s3cret7"})
         try:
             req = urllib.request.Request(self.base + "/api/status")
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(req, timeout=10)
             self.assertEqual(ctx.exception.code, 401)
-            data = self.get("/api/status?token=s3cret")
+            data = self.get("/api/status?token=s3cret7")
             self.assertEqual(data["app"], "netmeter")
             # 页面带 token 访问后会下发 Cookie，后续 API 用 Cookie 鉴权
-            req = urllib.request.Request(self.base + "/?token=s3cret")
+            req = urllib.request.Request(self.base + "/?token=s3cret7")
             with urllib.request.urlopen(req, timeout=10) as resp:
                 cookie = resp.headers.get("Set-Cookie", "")
                 resp.read()
-            self.assertIn("netmeter_token=s3cret", cookie)
+            self.assertIn("netmeter_token=s3cret7", cookie)
             req = urllib.request.Request(
                 self.base + "/api/status",
-                headers={"Cookie": "netmeter_token=s3cret"},
+                headers={"Cookie": "netmeter_token=s3cret7"},
             )
             with urllib.request.urlopen(req, timeout=10) as resp:
                 self.assertEqual(json.loads(resp.read().decode("utf-8"))["app"], "netmeter")

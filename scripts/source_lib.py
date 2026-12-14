@@ -86,6 +86,9 @@ def app_metadata(root: Path) -> dict:
     privilege = read_privilege(root / "fnpack" / "config" / "privilege")
     defaults = privilege.get("defaults") or {}
     run_as = str(defaults.get("run-as") or "package")
+    port = manifest.get("service_port") or ""
+    if "${wizard_port}" in port:
+        port = "18473"
     return {
         "display_name": manifest.get("display_name") or manifest.get("appname") or "应用",
         "desc": manifest.get("desc") or "",
@@ -98,7 +101,7 @@ def app_metadata(root: Path) -> dict:
         "run_as": run_as if run_as in RUN_AS else "package",
         "install_type": manifest.get("install_type") or "",
         "is_docker": False,
-        "service_port": str(manifest.get("service_port") or ""),
+        "service_port": port,
         "os_min_version": manifest.get("os_min_version") or "",
     }
 

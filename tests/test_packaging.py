@@ -38,7 +38,7 @@ class PackagingTests(unittest.TestCase):
             self.assertEqual(manifest["platform"], "all")
             self.assertEqual(manifest["source"], "thirdparty")
             self.assertEqual(manifest["desktop_applaunchname"], "netmeter.main")
-            self.assertTrue(manifest["service_port"].isdigit())
+            self.assertIn("wizard_port", manifest["service_port"])
 
     @unittest.skipUnless(FPK.exists(), "尚未构建 netmeter/fpk/netmeter-%s.fpk" % __version__)
     def test_app_tgz(self):
@@ -53,7 +53,7 @@ class PackagingTests(unittest.TestCase):
             self.assertIn("server/netmeter/static/index.html", names)
             self.assertIn("ui/config", names)
             ui = json.loads(app.extractfile("ui/config").read().decode("utf-8"))
-            self.assertEqual(ui[".url"]["netmeter.main"]["port"], "8899")
+            self.assertEqual(ui[".url"]["netmeter.main"]["port"], "${wizard_port}")
 
 
 if __name__ == "__main__":

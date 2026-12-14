@@ -17,9 +17,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import __version__
+from .config import valid_access_token
 from .store import local_midnight, local_month_start
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+APP_PREFIX = "/app/netmeter"
 
 BUCKETS = (60, 300, 900, 1800, 3600, 10800, 21600, 43200, 86400)
 
@@ -448,6 +450,16 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         query = self._query()
 
+        if path == APP_PREFIX:
+            location = APP_PREFIX + "/" + (("?" + parsed.query) if parsed.query else "")
+            self.send_response(302)
+            self.send_header("Location", location)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if path.startswith(APP_PREFIX + "/"):
+            path = path[len(APP_PREFIX):] or "/"
+
         if path == "/api/health":
             self.send_json({"ok": True, "version": __version__, "ts": int(time.time())})
             return
@@ -595,6 +607,8 @@ class Handler(BaseHTTPRequestHandler):
     def _route_post(self):  # noqa: C901
         parsed = urlparse(self.path)
         path = parsed.path
+        if path.startswith(APP_PREFIX + "/"):
+            path = path[len(APP_PREFIX):] or "/"
         length = int(self.headers.get("Content-Length") or 0)
         if length > 1024 * 256:
             self.send_error_json(413, "请求体过大")
@@ -739,8 +753,8 @@ def sanitize_config_patch(payload: dict) -> dict:
         if not value:
             # 留空表示不修改，绝不允许清空成免密
             patch.pop("token", None)
-        elif len(value) < 8:
-            raise ValueError("访问令牌至少 8 位")
+        elif not valid_access_token(value):
+            raise ValueError("访问令牌至少 6 位，且必须同时包含字母和数字")
         else:
             patch["token"] = value
     return patch
@@ -750,7 +764,7 @@ def make_server(cfg, store, sampler, host: str | None = None, port: int | None =
     app = App(cfg, store, sampler)
     handler = type("BoundHandler", (Handler,), {"app": app})
     host = host or str(cfg.get("bind", "0.0.0.0"))
-    port = int(cfg.get("port", 8899)) if port is None else int(port)
+    port = int(cfg.get("port", 18473)) if port is None else int(port)
     httpd = ThreadingHTTPServer((host, port), handler)
     httpd.daemon_threads = True
     return httpd, app

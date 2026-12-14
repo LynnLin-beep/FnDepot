@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.4": {
+          "changelog": "默认端口改为 18473；安装/应用设置向导可选端口；访问码改为至少 6 位且含字母数字；前端支持 /app/netmeter 前缀并改用相对路径，修复部分 WebView 白屏。",
+          "updated_at": "2026-12-14T18:59:48+08:00",
+          "os_min_version": "1.2.1200",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.4.fpk",
+              "sha256": "766a5813358ae78308a8d7d95f9ea616d7dd3f8b78a068a8b14d5aef1e6855ab",
+              "size": 149498
+            }
+          }
+        },
         "1.4.3": {
           "changelog": "未识别残余改为按已识别公网占比平滑归因，不再按接口角色硬归入；保留 1.4.2 的手机端 Origin 修复。",
           "updated_at": "2026-12-13T00:17:02+08:00",
