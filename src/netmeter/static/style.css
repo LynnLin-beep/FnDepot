@@ -520,3 +520,8 @@ select option { background: #0b1324; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* ------------------------------------------------------------ services */
+.service-name { display: flex; flex-direction: column; gap: 3px; min-width: 160px; }
+.service-name strong { font-weight: 650; color: var(--text); }
+.service-name small { font-size: 10.5px; line-height: 1.35; color: var(--muted-2); word-break: break-all; }

@@ -47,7 +47,9 @@ class Sampler(threading.Thread):
         self._class_ts = 0
         self._class_conns = {}
         self._port_tracker = PortTracker()
-        self._iface_roles = {}
+        self._services_by_iface = {}
+        self._service_owner_supported = False
+        self._service_unowned_conns = 0
         self._peer_classifier = PeerClassifier()
         self._last_lan_ctx = 0.0
         self._risk_engine = RiskEngine(cfg.section("risk"))
@@ -104,6 +106,42 @@ class Sampler(threading.Thread):
                 target["class_available"] = target["class_available"] or bool(point.get("class_available"))
         return [merged[k] for k in sorted(merged)]
 
+    def _aggregate_services(self):
+        merged = {}
+        for rows in self._services_by_iface.values():
+            for row in rows:
+                key = row.get("service_key")
+                if not key:
+                    continue
+                target = merged.get(key)
+                numeric = (
+                    "tx_bytes", "rx_bytes", "tx_lan_bytes", "tx_wan_bytes",
+                    "rx_lan_bytes", "rx_wan_bytes", "tx_bps", "rx_bps",
+                    "tx_lan_bps", "tx_wan_bps", "rx_lan_bps", "rx_wan_bps", "conns",
+                )
+                if target is None:
+                    skip = set(numeric) | {"ports", "pids", "peers", "peers_lan", "peers_wan"}
+                    target = {k: v for k, v in row.items() if k not in skip}
+                    target["ports"] = set()
+                    target["pids"] = set()
+                    target["peers"] = 0
+                    target["peers_lan"] = 0
+                    target["peers_wan"] = 0
+                    merged[key] = target
+                for field in numeric:
+                    target[field] = float(target.get(field) or 0) + float(row.get(field) or 0)
+                target["ports"].update(row.get("ports") or [])
+                target["pids"].update(row.get("pids") or [])
+                for field in ("peers", "peers_lan", "peers_wan"):
+                    target[field] = max(int(target.get(field) or 0), int(row.get(field) or 0))
+        out = []
+        for row in merged.values():
+            row["ports"] = sorted(row["ports"])[:12]
+            row["pids"] = sorted(row["pids"])
+            out.append(row)
+        out.sort(key=lambda item: float(item.get("tx_bps") or 0), reverse=True)
+        return out
+
     def snapshot(self, iface: str | None = None) -> dict:
         with self._lock:
             iface = iface or self.selected_iface()
@@ -111,15 +149,20 @@ class Sampler(threading.Thread):
                 latest = self._aggregate_latest()
                 series = self._aggregate_series()[-240:]
                 ports = []
+                services = self._aggregate_services()
             else:
                 series = list(self._series.get(iface, []))[-240:]
                 latest = self._latest.get(iface)
                 ports = [dict(p) for p in self._ports]
+                services = [dict(s) for s in self._services_by_iface.get(iface, [])]
             return {
                 "iface": iface,
                 "latest": dict(latest) if latest else None,
                 "series": series,
                 "ports": ports,
+                "services": services,
+                "service_owner_supported": self._service_owner_supported,
+                "service_unowned_conns": self._service_unowned_conns,
                 "conns": self._conns,
                 "peers": self._peers,
                 "ss_error": self._ss_error,
@@ -181,7 +224,6 @@ class Sampler(threading.Thread):
         self._update_iface_meta(now)
         self._update_lan_context(now)
         selected = self.selected_iface(dev)
-        self._update_iface_roles(tracked, selected, ts)
         with self._lock:
             self._ifaces = self._ifaces  # 保留最近一次 meta
 
@@ -198,6 +240,9 @@ class Sampler(threading.Thread):
             self._class_rates = {}
             self._class_ts = 0
             self._class_conns = {}
+            self._services_by_iface = {}
+            self._service_owner_supported = False
+            self._service_unowned_conns = 0
             self._ss_error = None
 
         for iface in tracked:
@@ -245,24 +290,6 @@ class Sampler(threading.Thread):
             cls_rates = self._class_rates.get(iface) if fresh else None
             class_available = cls_rates is not None
             cls_rates = dict(cls_rates or {})
-            # 把接口计数器与已分类字节的差额按接口角色归入公网/内网：
-            # 默认路由网卡 -> 公网；其他物理网卡 -> 内网。这样实时页不再留下“未识别”。
-            role = self._iface_roles.get(iface)
-            if class_available and role in ("wan", "lan") and prev is not None and dt > 0:
-                smooth = 1.0 * 1024 * 1024
-                prior = 0.9 if role == "wan" else 0.1
-                rx_lan = float(cls_rates.get("rx_lan_bps", 0.0)) * dt
-                rx_wan = float(cls_rates.get("rx_wan_bps", 0.0)) * dt
-                tx_lan = float(cls_rates.get("tx_lan_bps", 0.0)) * dt
-                tx_wan = float(cls_rates.get("tx_wan_bps", 0.0)) * dt
-                rx_residual = max(0.0, float(drx) - rx_lan - rx_wan)
-                tx_residual = max(0.0, float(dtx) - tx_lan - tx_wan)
-                rx_p = min(1.0, max(0.0, (rx_wan + prior * smooth) / (rx_lan + rx_wan + smooth)))
-                tx_p = min(1.0, max(0.0, (tx_wan + prior * smooth) / (tx_lan + tx_wan + smooth)))
-                cls_rates["rx_wan_bps"] = (rx_wan + rx_residual * rx_p) / dt
-                cls_rates["rx_lan_bps"] = (rx_lan + rx_residual * (1.0 - rx_p)) / dt
-                cls_rates["tx_wan_bps"] = (tx_wan + tx_residual * tx_p) / dt
-                cls_rates["tx_lan_bps"] = (tx_lan + tx_residual * (1.0 - tx_p)) / dt
             sample = {
                 "ts": ts,
                 "iface": iface,
@@ -346,21 +373,6 @@ class Sampler(threading.Thread):
             self._peer_classifier = PeerClassifier()
         self._last_lan_ctx = now
 
-    # ----------------------------------------------------------------- roles
-    def _update_iface_roles(self, tracked, selected, ts: int) -> None:
-        """默认路由接口的残余流量按公网，其余物理接口按内网；只写变化项。"""
-        default = procfs.default_route_iface()
-        roles = {}
-        for name in tracked:
-            roles[name] = "wan" if name == default else "lan"
-        if selected and selected != ALL_IFACE and selected not in roles:
-            roles[selected] = "wan" if selected == default else "lan"
-        for name, role in roles.items():
-            if self._iface_roles.get(name) == role:
-                continue
-            self.store.set_iface_role(name, role, ts)
-            self._iface_roles[name] = role
-
     # ----------------------------------------------------------------- ports
     def _collect_ports(self, iface: str, now: float, ts: int, tracked=None) -> None:
         sockets, error = collect_sockets(classifier=self._peer_classifier)
@@ -377,6 +389,9 @@ class Sampler(threading.Thread):
             self._class_rates = {}
             self._class_ts = 0
             self._class_conns = {}
+            self._services_by_iface = {}
+            self._service_owner_supported = False
+            self._service_unowned_conns = 0
             return
         self._ss_error = None
         result = self._port_tracker.update(
@@ -399,6 +414,14 @@ class Sampler(threading.Thread):
                 entry.get("rx_wan_bytes", 0),
                 entry.get("tx_wan_bytes", 0),
             )
+
+        by_service = result.get("by_service") or {}
+        for name, rows in by_service.items():
+            if name in ("__all__", "all"):
+                continue
+            if tracked_names and name not in tracked_names:
+                continue
+            self.store.insert_services(ts, name, rows)
 
         rates = {}
         for name, entry in by_iface.items():
@@ -431,6 +454,13 @@ class Sampler(threading.Thread):
                 "conns_lan": selected_entry.get("conns_lan", 0),
                 "peers_lan": selected_entry.get("peers_lan", 0),
             }
+            self._services_by_iface = {
+                name: [dict(row) for row in rows]
+                for name, rows in by_service.items()
+                if name not in ("__all__",)
+            }
+            self._service_owner_supported = bool(result.get("owner_supported"))
+            self._service_unowned_conns = int(result.get("unowned_sockets") or 0)
         self.store.insert_ports(int(now), ports[:40])
 
     # ------------------------------------------------------------ iface meta

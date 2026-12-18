@@ -78,6 +78,7 @@ class UiStaticTests(unittest.TestCase):
             "/api/monthly",
             "/api/risk",
             "/api/ports",
+            "/api/services",
             "/api/port_series",
             "/api/config",
             "/api/export.csv",
@@ -91,6 +92,12 @@ class UiStaticTests(unittest.TestCase):
         flat = {a or b for a, b in found}
         unknown = flat - known
         self.assertFalse(unknown, "JS 使用了未知接口: %s" % unknown)
+
+    def test_services_tab_present(self):
+        self.assertIn("services", self.parser.tabs)
+        self.assertIn('id="tab-services"', self.html)
+        self.assertIn("上传来源", self.html)
+        self.assertIn("service-name", self.css)
 
     def test_css_has_core_tokens(self):
         for token in (".kpi", ".panel", ".tabs", ".gauge", ".data-table", "@media"):

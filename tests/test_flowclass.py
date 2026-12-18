@@ -38,6 +38,11 @@ class FlowClassTests(unittest.TestCase):
     def test_zone_id_stripped(self):
         self.assertEqual(classify_peer("fe80::1%eth0"), "lan")
 
+    def test_ipv4_mapped_ipv6_uses_ipv4_rules(self):
+        self.assertEqual(classify_peer("::ffff:192.168.1.5"), "lan")
+        self.assertEqual(classify_peer("::ffff:8.8.8.8"), "wan")
+        self.assertEqual(classify_peer("::ffff:100.64.0.1"), "wan")
+
     def test_global_ipv6_on_local_prefix_is_lan(self):
         from ipaddress import ip_network
         nets = [ip_network("2408:8210:c30:efa1::/64")]

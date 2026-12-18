@@ -5,6 +5,8 @@
 raw          原始采样（默认保留 3 天），用于精确回看与导出
 minute       分钟聚合（默认保留 400 天），所有统计/风险计算的底座
 port_minute  端口分钟聚合（默认保留 7 天）
+service_minute 服务/进程归属的分钟聚合（默认保留 7 天）
+service_info 服务归属描述（名称、UID、cgroup、端口）
 conn_minute  全局并发连接数/对端数分钟快照（默认保留 60 天）
 risk_hour    风险评估历史（每小时一条）
 events       告警事件
@@ -13,6 +15,7 @@ meta         键值元数据
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import threading
@@ -62,6 +65,29 @@ CREATE TABLE IF NOT EXISTS port_minute (
 ) WITHOUT ROWID;
 
 CREATE INDEX IF NOT EXISTS idx_port_minute_ts ON port_minute (ts);
+
+CREATE TABLE IF NOT EXISTS service_minute (
+    ts          INTEGER NOT NULL,
+    iface       TEXT    NOT NULL,
+    service_key TEXT    NOT NULL,
+    tx          INTEGER NOT NULL DEFAULT 0,
+    rx          INTEGER NOT NULL DEFAULT 0,
+    tx_lan      INTEGER NOT NULL DEFAULT 0,
+    tx_wan      INTEGER NOT NULL DEFAULT 0,
+    rx_lan      INTEGER NOT NULL DEFAULT 0,
+    rx_wan      INTEGER NOT NULL DEFAULT 0,
+    conns       INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (ts, iface, service_key)
+) WITHOUT ROWID;
+
+CREATE INDEX IF NOT EXISTS idx_service_minute_ts ON service_minute (ts);
+
+CREATE TABLE IF NOT EXISTS service_info (
+    service_key TEXT PRIMARY KEY,
+    label       TEXT NOT NULL DEFAULT '',
+    detail      TEXT NOT NULL DEFAULT '{}',
+    updated_at  INTEGER NOT NULL DEFAULT 0
+);
 
 CREATE TABLE IF NOT EXISTS conn_minute (
     ts       INTEGER PRIMARY KEY,
@@ -117,47 +143,19 @@ CREATE TABLE IF NOT EXISTS meta (
 """
 
 
-# 每条 minute 记录按接口角色补齐未识别残余：
-# - 默认路由接口的残余按公网估算；
-# - 其他物理接口的残余按内网估算；
-# - 没有角色的接口保留残余（仍显示未识别）。
-# 原始 class_minute 保留不动，分类覆盖率仍可基于原始数据计算。
+# 只展示从 socket 实测到的公网/内网字节；接口计数器与实测分类的差额
+# 保留为“未归因”。不再按默认路由/接口角色把残余猜成公网，避免把
+# 局域网中转、Docker、UDP 或短连接流量误算成公网上行。
 MINUTE_CLASS_VIEW = """
 DROP VIEW IF EXISTS minute_class;
 CREATE VIEW minute_class AS
-WITH base AS (
-    SELECT m.ts, m.iface, m.rx, m.tx, m.peak_rx, m.peak_tx, m.n,
-           COALESCE(c.rx_lan,0) rl, COALESCE(c.tx_lan,0) tl,
-           COALESCE(c.rx_wan,0) rw, COALESCE(c.tx_wan,0) tw,
-           COALESCE(r.role,'') role
-    FROM minute m
-    LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface
-    LEFT JOIN iface_role r ON r.iface=m.iface
-),
-calc AS (
-    SELECT *,
-           MAX(0, rx-rl-rw) rr,
-           MAX(0, tx-tl-tw) tr,
-           CASE WHEN role IN ('wan','lan') THEN
-             (rw + CASE role WHEN 'wan' THEN 943718.4 ELSE 104857.6 END)
-             / (rw+rl+1048576.0)
-           END p_rx,
-           CASE WHEN role IN ('wan','lan') THEN
-             (tw + CASE role WHEN 'wan' THEN 943718.4 ELSE 104857.6 END)
-             / (tw+tl+1048576.0)
-           END p_tx
-    FROM base
-)
-SELECT ts, iface, rx, tx, peak_rx, peak_tx, n,
-       CASE WHEN p_rx IS NULL THEN rl
-            ELSE CAST(ROUND(rl + rr*(1-p_rx)) AS INTEGER) END AS rx_lan,
-       CASE WHEN p_tx IS NULL THEN tl
-            ELSE CAST(ROUND(tl + tr*(1-p_tx)) AS INTEGER) END AS tx_lan,
-       CASE WHEN p_rx IS NULL THEN rw
-            ELSE rx - CAST(ROUND(rl + rr*(1-p_rx)) AS INTEGER) END AS rx_wan,
-       CASE WHEN p_tx IS NULL THEN tw
-            ELSE tx - CAST(ROUND(tl + tr*(1-p_tx)) AS INTEGER) END AS tx_wan
-FROM calc;
+SELECT m.ts, m.iface, m.rx, m.tx, m.peak_rx, m.peak_tx, m.n,
+       COALESCE(c.rx_lan,0) AS rx_lan,
+       COALESCE(c.tx_lan,0) AS tx_lan,
+       COALESCE(c.rx_wan,0) AS rx_wan,
+       COALESCE(c.tx_wan,0) AS tx_wan
+FROM minute m
+LEFT JOIN class_minute c ON c.ts=m.ts AND c.iface=m.iface;
 """
 
 
@@ -357,6 +355,58 @@ class Store:
             "   tx_wan = tx_wan + excluded.tx_wan",
             (minute_ts, iface, int(rx_lan), int(tx_lan), int(rx_wan), int(tx_wan)),
         )
+        conn.commit()
+
+    def insert_services(self, ts: int, iface: str, services: list) -> None:
+        """累加服务/进程的分钟流量并更新归属描述。"""
+        if not services or not iface or iface in ("all", "__all__"):
+            return
+        minute_ts = ts - ts % 60
+        conn = self._conn()
+        for item in services:
+            key = str(item.get("service_key") or "")
+            if not key:
+                continue
+            detail = {
+                "uid": item.get("uid"),
+                "user": item.get("user", ""),
+                "cgroup": item.get("cgroup", ""),
+                "process": item.get("process", ""),
+                "pids": item.get("pids") or [],
+                "ports": item.get("ports") or [],
+            }
+            conn.execute(
+                "INSERT INTO service_info (service_key, label, detail, updated_at)"
+                " VALUES (?,?,?,?)"
+                " ON CONFLICT(service_key) DO UPDATE SET"
+                "   label=excluded.label, detail=excluded.detail, updated_at=excluded.updated_at",
+                (key, str(item.get("label") or ""), json.dumps(detail, ensure_ascii=False), int(ts)),
+            )
+            conn.execute(
+                "INSERT INTO service_minute"
+                " (ts, iface, service_key, tx, rx, tx_lan, tx_wan, rx_lan, rx_wan, conns)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(ts, iface, service_key) DO UPDATE SET"
+                "   tx = tx + excluded.tx,"
+                "   rx = rx + excluded.rx,"
+                "   tx_lan = tx_lan + excluded.tx_lan,"
+                "   tx_wan = tx_wan + excluded.tx_wan,"
+                "   rx_lan = rx_lan + excluded.rx_lan,"
+                "   rx_wan = rx_wan + excluded.rx_wan,"
+                "   conns = MAX(conns, excluded.conns)",
+                (
+                    minute_ts,
+                    iface,
+                    key,
+                    int(item.get("tx_bytes", 0)),
+                    int(item.get("rx_bytes", 0)),
+                    int(item.get("tx_lan_bytes", 0)),
+                    int(item.get("tx_wan_bytes", 0)),
+                    int(item.get("rx_lan_bytes", 0)),
+                    int(item.get("rx_wan_bytes", 0)),
+                    int(item.get("conns", 0)),
+                ),
+            )
         conn.commit()
 
     def insert_risk(self, ts: int, iface: str, score: float, level: str, detail: str) -> None:
@@ -726,6 +776,59 @@ class Store:
             for r in rows
         ]
 
+    def service_totals(self, iface: str, start: int, end: int, limit: int = 40) -> list:
+        """按服务汇总区间流量，附最近一次归属信息。"""
+        where, wargs = self._iface_clause(iface, "s.iface")
+        rows = self._conn().execute(
+            "SELECT s.service_key, SUM(s.tx) tx, SUM(s.rx) rx,"
+            " SUM(s.tx_lan) txl, SUM(s.tx_wan) txw,"
+            " SUM(s.rx_lan) rxl, SUM(s.rx_wan) rxw,"
+            " MAX(s.conns) conns, MAX(s.ts) last_ts,"
+            " i.label, i.detail"
+            " FROM service_minute s"
+            " LEFT JOIN service_info i ON i.service_key = s.service_key"
+            " WHERE " + where + " AND s.ts>=? AND s.ts<?"
+            " GROUP BY s.service_key ORDER BY tx DESC LIMIT ?",
+            (*wargs, int(start), int(end), int(limit)),
+        ).fetchall()
+        out = []
+        for r in rows:
+            try:
+                detail = json.loads(r["detail"] or "{}")
+            except (TypeError, ValueError):
+                detail = {}
+            out.append(
+                {
+                    "service_key": r["service_key"],
+                    "label": r["label"] or "未归属",
+                    "uid": detail.get("uid"),
+                    "user": detail.get("user", ""),
+                    "cgroup": detail.get("cgroup", ""),
+                    "process": detail.get("process", ""),
+                    "pids": detail.get("pids") or [],
+                    "ports": detail.get("ports") or [],
+                    "tx_bytes": int(r["tx"] or 0),
+                    "rx_bytes": int(r["rx"] or 0),
+                    "tx_lan_bytes": int(r["txl"] or 0),
+                    "tx_wan_bytes": int(r["txw"] or 0),
+                    "rx_lan_bytes": int(r["rxl"] or 0),
+                    "rx_wan_bytes": int(r["rxw"] or 0),
+                    "conns": int(r["conns"] or 0),
+                    "last_ts": int(r["last_ts"] or 0),
+                }
+            )
+        return out
+
+    def service_traffic(self, iface: str, start: int, end: int) -> dict:
+        """区间内已归因到服务的字节合计，用于计算归因覆盖率。"""
+        where, wargs = self._iface_clause(iface, "iface")
+        row = self._conn().execute(
+            "SELECT COALESCE(SUM(tx),0) tx, COALESCE(SUM(rx),0) rx"
+            " FROM service_minute WHERE " + where + " AND ts>=? AND ts<?",
+            (*wargs, int(start), int(end)),
+        ).fetchone()
+        return {"tx_bytes": int(row["tx"] or 0), "rx_bytes": int(row["rx"] or 0)}
+
     def recent_samples(self, iface: str, limit: int = 180) -> list:
         where, wargs = self._iface_clause(iface, "iface")
         rows = self._conn().execute(
@@ -1019,6 +1122,7 @@ class Store:
             ("raw", "DELETE FROM raw WHERE ts < ?", (raw_cut,)),
             ("minute", "DELETE FROM minute WHERE ts < ?", (minute_cut,)),
             ("port_minute", "DELETE FROM port_minute WHERE ts < ?", (port_cut,)),
+            ("service_minute", "DELETE FROM service_minute WHERE ts < ?", (port_cut,)),
             ("class_minute", "DELETE FROM class_minute WHERE ts < ?", (minute_cut,)),
             ("conn_minute", "DELETE FROM conn_minute WHERE ts < ?", (conn_cut,)),
             ("risk_hour", "DELETE FROM risk_hour WHERE ts < ?", (risk_cut,)),

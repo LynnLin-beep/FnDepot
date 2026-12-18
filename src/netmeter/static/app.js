@@ -71,6 +71,8 @@
     monthlyData: null,
     portSeriesData: null,
     portLookupPort: null,
+    services: null,
+    servicesWindow: 86400,
     picker: { target: "start", value: null, view: null },
     scope: { live: "all", range: "all", daily: "all", monthly: "all", port: "all" },
     loading: {},
@@ -215,8 +217,26 @@
   }
 
   // -------------------------------------------------------------------- http
+  async function fetchWithTimeout(url, options, timeoutMs) {
+    if (typeof AbortController === "undefined") return fetch(url, options);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs || 15000);
+    try {
+      return await fetch(url, Object.assign({}, options || {}, { signal: controller.signal }));
+    } catch (err) {
+      if (err && err.name === "AbortError") throw new Error("连接超时，请确认服务已启动");
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function api(path) {
-    const res = await fetch(appUrl(path), { headers: authHeaders({ Accept: "application/json" }) });
+    const res = await fetchWithTimeout(
+      appUrl(path),
+      { headers: authHeaders({ Accept: "application/json" }) },
+      15000
+    );
     if (!res.ok) {
       if (res.status === 401) showLogin();
       let message = `请求失败（HTTP ${res.status}）`;
@@ -577,11 +597,11 @@
     }
     const pct = total > 0 ? (known / total) * 100 : 0;
     coverageEl.textContent = total > 0 ? `已识别 ${pct.toFixed(0)}%` : "等待流量";
-    coverageEl.title = "已识别 = 公网 + 内网（含按接口角色估算的残余流量）";
+    coverageEl.title = "已识别 = TCP 对端实测归类为公网 + 内网；其余流量保留为未归因";
     const t = today || {};
     const unclassifiedToday = Number(t.tx_unclassified_bytes) || 0;
     $("#flowMeta").textContent =
-      `实时流量分类（TCP 对端识别 + 接口残余估算）。今日上行：公网 ${fmtBytes(t.tx_wan_bytes)} · 内网 ${fmtBytes(t.tx_lan_bytes)}` +
+      `实时流量分类（仅 TCP 对端实测归类，未归因不猜成公网）。今日上行：公网 ${fmtBytes(t.tx_wan_bytes)} · 内网 ${fmtBytes(t.tx_lan_bytes)}` +
       (unclassifiedToday > 0 ? ` · 未识别 ${fmtBytes(unclassifiedToday)}` : "");
   }
 
@@ -1053,7 +1073,7 @@
   function updateClassNote() {
     const note = $("#classNote");
     if (!note) return;
-    const base = "总量取自物理网卡计数器；TCP 已识别部分按对端归类，剩余流量按接口角色估算：默认路由接口计入公网，其余物理接口计入内网。只有无法确定角色的接口才显示未识别。";
+    const base = "总量取自物理网卡计数器；TCP 对端按实测地址归类，接口总量与已识别分类的差额保留为未归因，不再按接口角色猜成公网或内网。";
     const totals = state.rangeData && state.rangeData.totals;
     let coverage = "";
     if (totals && Number(totals.tx_bytes) > 0) {
@@ -1495,6 +1515,105 @@
     renderPorts(data);
   }
 
+  function serviceDetail(row) {
+    const parts = [];
+    if (row.user) parts.push(`用户 ${row.user}${row.uid != null ? ` (UID ${row.uid})` : ""}`);
+    else if (row.uid != null) parts.push(`UID ${row.uid}`);
+    if (row.process) parts.push(`进程 ${row.process}`);
+    if (row.pids && row.pids.length) parts.push(`PID ${row.pids.slice(0, 4).join(", ")}`);
+    if (row.cgroup) parts.push(row.cgroup);
+    return parts.join(" · ");
+  }
+
+  function renderServices(data) {
+    state.services = data;
+    const live = data.live || [];
+    const range = data.range || [];
+    const liveMap = new Map(live.map((row) => [row.service_key, row]));
+    const rangeMap = new Map(range.map((row) => [row.service_key, row]));
+    const keys = new Set([...liveMap.keys(), ...rangeMap.keys()]);
+    const rows = Array.from(keys).map((key) => {
+      const l = liveMap.get(key) || {};
+      const r = rangeMap.get(key) || {};
+      return {
+        key,
+        label: l.label || r.label || "未归属",
+        user: l.user || r.user || "",
+        uid: l.uid != null ? l.uid : r.uid,
+        cgroup: l.cgroup || r.cgroup || "",
+        process: l.process || r.process || "",
+        pids: (l.pids && l.pids.length ? l.pids : r.pids) || [],
+        ports: (l.ports && l.ports.length ? l.ports : r.ports) || [],
+        liveTx: Number(l.tx_bps) || 0,
+        liveRx: Number(l.rx_bps) || 0,
+        liveWan: Number(l.tx_wan_bps) || 0,
+        liveLan: Number(l.tx_lan_bps) || 0,
+        conns: Number(l.conns) || 0,
+        rangeTx: Number(r.tx_bytes) || 0,
+        rangeRx: Number(r.rx_bytes) || 0,
+      };
+    });
+    rows.sort((a, b) => b.liveTx - a.liveTx || b.rangeTx - a.rangeTx);
+
+    const liveTx = Number(data.live_tx_bps) || 0;
+    const ifaceTx = Number(data.iface_tx_bps) || 0;
+    $("#serviceLiveTx").textContent = fmtRate(liveTx);
+    $("#serviceLiveShare").textContent = data.live_coverage != null
+      ? `占网卡上传 ${fmtPct(data.live_coverage)}`
+      : "等待实时流量";
+    $("#serviceIfaceTx").textContent = fmtRate(ifaceTx);
+    const unattributed = Math.max(0, ifaceTx - liveTx);
+    $("#serviceUnattributed").textContent = ifaceTx > 0
+      ? `未归因 ${fmtRate(unattributed)}`
+      : "—";
+    $("#serviceRangeTx").textContent = fmtBytes(data.range_attributed_tx_bytes || 0);
+    $("#serviceRangeShare").textContent = data.range_coverage != null
+      ? `占网卡上传 ${fmtPct(data.range_coverage)}`
+      : "区间内暂无上传";
+    $("#serviceOwnerState").textContent = data.owner_supported ? "UID / cgroup" : "不可用";
+
+    const windows = { 3600: "近 1 小时", 86400: "近 24 小时", 604800: "近 7 天" };
+    $("#servicesMeta").textContent =
+      `当前实时速率 + ${windows[data.window] || "区间"}累计 · 按 ss 的 UID / cgroup / 进程归属聚合`;
+    const tbody = $("#servicesTable tbody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr class="empty-row"><td colspan="9">暂无可归属的 TCP 连接（可能当前没有 established 连接，或该区间还没有数据）</td></tr>`;
+    } else {
+      tbody.innerHTML = rows
+        .slice(0, 80)
+        .map((row) => {
+          const detail = serviceDetail(row);
+          const ports = row.ports.slice(0, 6).join(", ") + (row.ports.length > 6 ? " …" : "");
+          return `<tr>
+            <td><div class="service-name"><strong>${escapeHtml(row.label)}</strong>${detail ? `<small>${escapeHtml(detail)}</small>` : ""}</div></td>
+            <td class="num">${row.liveTx > 0 ? fmtRate(row.liveTx) : "—"}</td>
+            <td class="num">${row.liveRx > 0 ? fmtRate(row.liveRx) : "—"}</td>
+            <td class="num">${row.liveWan > 0 ? fmtRate(row.liveWan) : "—"}</td>
+            <td class="num">${row.liveLan > 0 ? fmtRate(row.liveLan) : "—"}</td>
+            <td class="num">${fmtNum(row.conns)}</td>
+            <td class="port-cell">${escapeHtml(ports || "—")}</td>
+            <td class="num">${row.rangeTx > 0 ? fmtBytes(row.rangeTx) : "—"}</td>
+            <td class="num">${row.rangeRx > 0 ? fmtBytes(row.rangeRx) : "—"}</td>
+          </tr>`;
+        })
+        .join("");
+    }
+    let note;
+    if (data.ss_error) {
+      note = `服务归属不可用：${data.ss_error}`;
+    } else if (!data.owner_supported) {
+      note = "当前 ss 没有返回 UID/cgroup/进程归属信息，无法按服务统计。请确认系统 iproute2 的 ss 支持 -e/-p 参数。";
+    } else {
+      note = `归属来自 ss -tiniepH 的 UID、cgroup 与进程信息（普通权限即可读取其他服务的 UID/cgroup）。仅覆盖当前网络命名空间的 TCP established 连接；UDP/QUIC、短连接、Docker 内独立网络命名空间不会出现在列表里，其字节保留在网卡总量的“未归因”部分。`;
+    }
+    $("#serviceNote").textContent = note;
+  }
+
+  async function loadServices() {
+    const data = await api(`/api/services?${ifaceQuery()}&window=${state.servicesWindow}`);
+    renderServices(data);
+  }
+
   async function loadRisk() {
     const data = await api(`/api/risk?${ifaceQuery()}&history_hours=72`);
     renderRiskFull(data);
@@ -1502,7 +1621,7 @@
   }
 
   function loadTab(name) {
-    const map = { range: loadRange, daily: loadDaily, monthly: loadMonthly, ports: loadPorts, risk: loadRisk };
+    const map = { range: loadRange, daily: loadDaily, monthly: loadMonthly, ports: loadPorts, services: loadServices, risk: loadRisk };
     if (!map[name]) return;
     map[name]().catch((err) => toast(err.message, true));
   }
@@ -1824,6 +1943,13 @@
     });
 
     $("#refreshPorts").addEventListener("click", () => loadPorts().catch((err) => toast(err.message, true)));
+    $("#servicesRange").addEventListener("click", (event) => {
+      const btn = event.target.closest("button");
+      if (!btn) return;
+      $$("#servicesRange button").forEach((b) => b.classList.toggle("active", b === btn));
+      state.servicesWindow = Number(btn.dataset.window) || 86400;
+      loadServices().catch((err) => toast(err.message, true));
+    });
 
     $("#portsLive").addEventListener("click", (event) => {
       const row = event.target.closest("tr[data-port]");
@@ -1886,10 +2012,11 @@
   }
 
   async function fetchSession() {
-    const res = await fetch(appUrl("/api/session"), {
-      headers: authHeaders({ Accept: "application/json" }),
-      cache: "no-store",
-    });
+    const res = await fetchWithTimeout(
+      appUrl("/api/session"),
+      { headers: authHeaders({ Accept: "application/json" }), cache: "no-store" },
+      12000
+    );
     if (!res.ok) throw new Error(`会话检查失败（HTTP ${res.status}）`);
     return res.json();
   }
@@ -1911,11 +2038,15 @@
       button.disabled = true;
       error.hidden = true;
       try {
-        const res = await fetch(appUrl("/api/login"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Accept: "application/json" },
-          body: JSON.stringify({ token }),
-        });
+        const res = await fetchWithTimeout(
+          appUrl("/api/login"),
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ token }),
+          },
+          15000
+        );
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || "访问令牌不正确");
         setAuthToken(token);
@@ -1959,6 +2090,9 @@
         loadTab(state.activeTab);
       }
     }, 60000);
+    state.timers.services = setInterval(() => {
+      if (!document.hidden && state.activeTab === "services") loadServices().catch(() => {});
+    }, 5000);
   }
 
   async function boot() {
@@ -1973,6 +2107,13 @@
       hideLogin();
       await startApp();
     } catch (err) {
+      const chip = $("#serviceStatus");
+      if (chip) {
+        chip.classList.remove("ok");
+        chip.classList.add("bad");
+        const label = $("span", chip);
+        if (label) label.textContent = "连接异常";
+      }
       showLogin();
       const error = $("#loginError");
       if (error) {

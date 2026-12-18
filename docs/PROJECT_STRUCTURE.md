@@ -17,18 +17,19 @@ fnos_net/
 │   ├── ICON_256.PNG            # 256×256 图标（源索引使用此图）
 │   ├── README.md               # 应用详情页 README
 │   └── fpk/
-│       └── netmeter-1.4.8.fpk
+│       └── netmeter-1.4.9.fpk
 ├── src/netmeter/               # 应用源码（纯标准库）
 │   ├── __init__.py
 │   ├── __main__.py
 │   ├── cli.py                  # serve / sample / report / demo / doctor / export
 │   ├── config.py               # 配置读写
 │   ├── flowclass.py            # 对端 IP -> 公网/内网分类
+│   ├── owners.py               # ss 的 UID / cgroup / 进程 -> 服务归属
 │   ├── procfs.py               # /proc/net/dev、默认路由、网卡地址
 │   ├── risk.py                 # PCDN 风险模型
 │   ├── sampler.py              # 采样线程
-│   ├── sockets.py              # ss 解析、端口/网卡/分类字节聚合
-│   ├── store.py                # SQLite 存储、迁移、统计查询
+│   ├── sockets.py              # ss 解析、端口/网卡/分类/服务字节聚合
+│   ├── store.py                # SQLite 存储、迁移、统计与服务排行查询
 │   ├── web.py                  # HTTP 服务与 JSON API
 │   └── static/                 # 前端（index.html / app.js / style.css / 图标）
 ├── fnpack/                     # fnOS 包骨架（由构建脚本填入源码）

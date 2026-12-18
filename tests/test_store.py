@@ -224,38 +224,95 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(time.localtime(ts).tm_min, 0)
 
 
-    def test_residual_attribution_by_iface_role(self):
+    def test_residual_is_never_guessed_as_wan(self):
         base = 1_700_000_000 - 1_700_000_000 % 60
         self.store.insert_sample(base, "eth0", 1000, 100, 1.0, 0.1, 1000, 100)
         self.store.insert_class(base, "eth0", 100, 10, 200, 20)
         self.store.set_iface_role("eth0", "wan", base)
         totals = self.store.totals("eth0", base, base + 60)
-        self.assertAlmostEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000, delta=2)
-        self.assertAlmostEqual(totals["tx_wan_bytes"] + totals["tx_lan_bytes"], 100, delta=2)
-        self.assertLessEqual(totals["tx_unclassified_bytes"], 1)
-        self.assertGreater(totals["rx_wan_bytes"], 200)
+        # 实测到的公网/内网保持原值，其余保留为未归因，不再按接口角色放大
+        self.assertEqual(totals["rx_wan_bytes"], 200)
+        self.assertEqual(totals["rx_lan_bytes"], 100)
+        self.assertEqual(totals["tx_wan_bytes"], 20)
+        self.assertEqual(totals["tx_lan_bytes"], 10)
+        self.assertEqual(totals["rx_unclassified_bytes"], 700)
+        self.assertEqual(totals["tx_unclassified_bytes"], 70)
+        # 切换接口角色不应改变已经实测的归类结果
         self.store.set_iface_role("eth0", "lan", base + 1)
-        totals = self.store.totals("eth0", base, base + 60)
-        self.assertAlmostEqual(totals["rx_wan_bytes"] + totals["rx_lan_bytes"], 1000, delta=2)
-        self.assertGreater(totals["rx_lan_bytes"], totals["rx_wan_bytes"])
-        self.assertLessEqual(totals["rx_unclassified_bytes"], 1)
+        totals2 = self.store.totals("eth0", base, base + 60)
+        self.assertEqual(totals2["rx_wan_bytes"], 200)
+        self.assertEqual(totals2["rx_lan_bytes"], 100)
+        self.assertEqual(totals2["rx_unclassified_bytes"], 700)
 
-    def test_large_internal_evidence_keeps_wan_residual_small(self):
+    def test_large_internal_relay_not_counted_as_wan(self):
         base = 1_700_000_200 - 1_700_000_200 % 60
-        # 约 1GB 总流量；已识别只有 1KB 公网 + 10MB 内网，其余为残余
-        self.store.insert_sample(base, "eth0", 1000 * 1024 * 1024, 0, 1, 0, 1000 * 1024 * 1024, 0)
+        # 约 1GB 内网中转（例如 NAS 观影/容器），主机 ss 未抓到，只看到 1KB 公网与 10MB 内网
+        self.store.insert_sample(base, "eth0", 0, 1000 * 1024 * 1024, 0, 1, 0, 1000 * 1024 * 1024)
         self.store.insert_class(base, "eth0", 10 * 1024 * 1024, 0, 1024, 0)
         self.store.set_iface_role("eth0", "wan", base)
         totals = self.store.totals("eth0", base, base + 60)
-        self.assertLessEqual(totals["rx_unclassified_bytes"], 1)
-        self.assertLess(totals["rx_wan_bytes"], totals["rx_lan_bytes"])
+        self.assertEqual(totals["rx_wan_bytes"], 1024)
+        self.assertEqual(totals["rx_lan_bytes"], 10 * 1024 * 1024)
+        self.assertEqual(totals["tx_wan_bytes"], 0)
+        self.assertGreater(totals["tx_unclassified_bytes"], 900 * 1024 * 1024)
+        self.assertLess(totals["tx_wan_bytes"], totals["tx_unclassified_bytes"])
 
-    def test_residual_without_role_stays_unclassified(self):
-        base = 1_700_000_100 - 1_700_000_100 % 60
-        self.store.insert_sample(base, "eth9", 1000, 100, 1.0, 0.1, 1000, 100)
-        self.store.insert_class(base, "eth9", 100, 10, 200, 20)
-        totals = self.store.totals("eth9", base, base + 60)
-        self.assertEqual(totals["tx_unclassified_bytes"], 70)
+    def test_risk_uses_measured_wan_and_bounds_unknown(self):
+        now = int(time.time())
+        base = now - now % 60
+        # 已识别：小公网 + 大内网；大量残余未归因（模拟 Docker/局域网中转）
+        self.store.insert_sample(base, "eth0", 0, 100 * 1024 * 1024, 0, 1, 0, 100 * 1024 * 1024)
+        self.store.insert_class(base, "eth0", 90 * 1024 * 1024, 0, 1 * 1024 * 1024, 1024)
+        stats = self.store.risk_stats("eth0", now, sustained_bps=1)
+        self.assertEqual(stats["wan"]["today"]["tx_bytes"], 1024)
+        self.assertLess(stats["upload_classified_share"], 0.5)
+        self.assertAlmostEqual(
+            stats["wan"]["last7"]["rx_lan_bytes"],
+            90 * 1024 * 1024,
+            delta=1024,
+        )
+
+    def test_service_minute_and_totals(self):
+        base = 1_700_000_300 - 1_700_000_300 % 60
+        service = {
+            "service_key": "cg:0:/system.slice/jellyfin.service",
+            "label": "jellyfin",
+            "uid": 0,
+            "user": "",
+            "cgroup": "/system.slice/jellyfin.service",
+            "process": "jellyfin",
+            "pids": [123, 456],
+            "ports": [8096, 443],
+            "tx_bytes": 600,
+            "rx_bytes": 60,
+            "tx_lan_bytes": 500,
+            "tx_wan_bytes": 100,
+            "rx_lan_bytes": 50,
+            "rx_wan_bytes": 10,
+            "conns": 3,
+        }
+        self.store.insert_services(base, "eth0", [service])
+        self.store.insert_services(base + 5, "eth0", [service])
+        self.store.insert_services(base, "eth1", [service])
+        rows = self.store.service_totals("eth0", base, base + 60)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertEqual(row["tx_bytes"], 1200)
+        self.assertEqual(row["tx_lan_bytes"], 1000)
+        self.assertEqual(row["tx_wan_bytes"], 200)
+        self.assertEqual(row["conns"], 3)
+        self.assertEqual(row["label"], "jellyfin")
+        self.assertEqual(row["ports"], [8096, 443])
+        self.assertEqual(row["pids"], [123, 456])
+        traffic = self.store.service_traffic("eth0", base, base + 60)
+        self.assertEqual(traffic["tx_bytes"], 1200)
+        all_rows = self.store.service_totals("all", base, base + 60)
+        self.assertEqual(all_rows[0]["tx_bytes"], 1800)
+        all_traffic = self.store.service_traffic("all", base, base + 60)
+        self.assertEqual(all_traffic["tx_bytes"], 1800)
+        # 清理后保留元信息但区间流量清零
+        self.store.housekeeping(base + 10 * 86400, {"raw_retention_days": 1, "minute_retention_days": 1, "port_retention_days": 1, "conn_retention_days": 1})
+        self.assertEqual(self.store.service_totals("eth0", base, base + 60), [])
 
 
 if __name__ == "__main__":

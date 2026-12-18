@@ -90,5 +90,118 @@ class PortTrackerTests(unittest.TestCase):
         self.assertEqual(result["ports"][5000]["peers"], 0)
 
 
+class SocketOwnerTests(unittest.TestCase):
+    def test_parse_owner_fields(self):
+        from netmeter.sockets import parse_socket_meta
+
+        meta = parse_socket_meta(
+            '0 0 192.168.1.10:8080 192.168.1.20:55000 '
+            'users:(("python3",pid=1803,fd=5)) uid:1001 ino:5893687 sk:409f '
+            'cgroup:/system.slice/dsh-web.service <->'
+        )
+        self.assertEqual(meta["uid"], 1001)
+        self.assertEqual(meta["inode"], 5893687)
+        self.assertEqual(meta["cgroup"], "/system.slice/dsh-web.service")
+        self.assertEqual(meta["proc_name"], "python3")
+        self.assertEqual(meta["pid"], 1803)
+
+    def test_root_socket_without_uid_defaults_to_zero(self):
+        from netmeter.sockets import parse_socket_meta
+
+        meta = parse_socket_meta(
+            '0 0 127.0.0.1:22 127.0.0.1:40174 ino:5110442 sk:1f20 '
+            'cgroup:/system.slice/ssh.service <->'
+        )
+        self.assertEqual(meta["uid"], 0)
+        self.assertEqual(meta["cgroup"], "/system.slice/ssh.service")
+
+    def test_no_owner_metadata_stays_unknown(self):
+        from netmeter.sockets import parse_socket_meta
+
+        meta = parse_socket_meta("0 0 1.2.3.4:80 5.6.7.8:9999")
+        self.assertIsNone(meta["uid"])
+        self.assertEqual(meta["cgroup"], "")
+
+    def test_service_labels(self):
+        from netmeter.owners import describe_owner
+
+        svc = describe_owner(0, "/system.slice/ssh.service")
+        self.assertEqual(svc["label"], "ssh")
+        self.assertEqual(svc["key"], "cg:0:/system.slice/ssh.service")
+        docker = describe_owner(0, "/system.slice/docker-0123456789abcdef.scope")
+        self.assertEqual(docker["label"], "Docker 容器 0123456789ab")
+        app = describe_owner(1001, "/system.slice/trim_appcenter.service", "python3", 42)
+        self.assertEqual(app["label"], "trim_appcenter · dsh")
+        self.assertEqual(app["key"], "cg:1001:/system.slice/trim_appcenter.service")
+        only_uid = describe_owner(1001)
+        self.assertEqual(only_uid["key"], "uid:1001")
+
+
+class ServiceTrackerTests(unittest.TestCase):
+    def sock(self, port=5000, out=1000, inp=500, peer="192.168.1.5", uid=0,
+             cgroup="/system.slice/media.service", proc="", pid=0, ip="192.168.1.10"):
+        from netmeter.sockets import SocketStat
+
+        return SocketStat(
+            ip, port, peer, 443, out, inp,
+            uid=uid, cgroup=cgroup, proc_name=proc, pid=pid,
+        )
+
+    def test_aggregate_by_service_and_class(self):
+        tracker = PortTracker()
+        first = tracker.update(
+            [
+                self.sock(port=8096, out=100, inp=10),
+                self.sock(port=8080, out=50, inp=5),
+                self.sock(port=443, out=10, inp=1, peer="8.8.8.8", cgroup="/system.slice/other.service"),
+            ],
+            1.0,
+        )
+        self.assertTrue(first["owner_supported"])
+        self.assertEqual(len(first["by_service"]["__all__"]), 2)
+        result = tracker.update(
+            [
+                self.sock(port=8096, out=1100, inp=210),
+                self.sock(port=8080, out=550, inp=105),
+                self.sock(port=443, out=210, inp=101, peer="8.8.8.8", cgroup="/system.slice/other.service"),
+            ],
+            2.0,
+        )
+        rows = result["by_service"]["__all__"]
+        media = [r for r in rows if r["service_key"] == "cg:0:/system.slice/media.service"][0]
+        self.assertEqual(media["tx_bytes"], 1500)
+        self.assertEqual(media["tx_bps"], 750.0)
+        self.assertEqual(media["tx_lan_bytes"], 1500)
+        self.assertEqual(media["tx_wan_bytes"], 0)
+        self.assertEqual(media["conns"], 2)
+        self.assertEqual(sorted(media["ports"]), [8080, 8096])
+        self.assertEqual(media["label"], "media")
+        other = [r for r in rows if r["service_key"] == "cg:0:/system.slice/other.service"][0]
+        self.assertEqual(other["tx_wan_bytes"], 200)
+        self.assertEqual(other["tx_bps"], 100.0)
+
+    def test_selected_iface_filters_services(self):
+        tracker = PortTracker()
+        tracker.update([], 1.0)
+        sockets = [
+            self.sock(ip="10.0.0.1", out=100, cgroup="/system.slice/eth0.service"),
+            self.sock(ip="10.0.0.2", out=200, cgroup="/system.slice/eth1.service"),
+        ]
+        result = tracker.update(
+            sockets, 1.0, {"10.0.0.1": "eth0", "10.0.0.2": "eth1"}, selected="eth0"
+        )
+        self.assertEqual([r["label"] for r in result["by_service"]["eth0"]], ["eth0"])
+        self.assertEqual([r["label"] for r in result["by_service"]["eth1"]], ["eth1"])
+        ports = result["ports"]
+        self.assertEqual(len(ports), 1)
+
+    def test_unowned_sockets_are_not_lumped_into_a_fake_service(self):
+        tracker = PortTracker()
+        result = tracker.update([self.sock(uid=None, cgroup="")], 1.0)
+        self.assertFalse(result["owner_supported"])
+        self.assertEqual(result["by_service"], {})
+        self.assertEqual(result["unowned_sockets"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

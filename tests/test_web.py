@@ -248,11 +248,72 @@ class WebApiTests(unittest.TestCase):
         status, body, _ = self.get("/app/netmeter/", raw=True)
         self.assertEqual(status, 200)
         self.assertIn(b"static/app.js", body)
+        self.assertIn(b'<base href="/app/netmeter/">', body)
         status, js, _ = self.get("/app/netmeter/static/app.js", raw=True)
         self.assertEqual(status, 200)
         self.assertIn(b"NetMeter", js)
         data = self.get("/app/netmeter/api/status")
         self.assertEqual(data["app"], "netmeter")
+
+    def test_gateway_entry_without_trailing_slash_serves_page_directly(self):
+        # 手机 App / 网关直接打开 /app/netmeter 时不能依赖 302；页面必须
+        # 直接返回并用 /app/netmeter/ 作为 base，否则 static/app.js 解析错位，
+        # 界面会永久停在“连接中…”。
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                raise AssertionError("unexpected redirect %s" % code)
+
+        opener = urllib.request.build_opener(NoRedirect)
+        req = urllib.request.Request(self.base + "/app/netmeter")
+        with opener.open(req, timeout=10) as resp:
+            self.assertEqual(resp.status, 200)
+            body = resp.read()
+        self.assertIn(b'<base href="/app/netmeter/">', body)
+        self.assertIn(b"static/app.js", body)
+        # 根路径也带 base，直接 HTTP 访问不受影响
+        status, body, _ = self.get("/", raw=True)
+        self.assertEqual(status, 200)
+        self.assertIn(b'<base href="/">', body)
+
+    def test_services_api(self):
+        now = int(time.time())
+        self.store.insert_services(now, "eth0", [
+            {
+                "service_key": "cg:0:/system.slice/demo.service",
+                "label": "demo",
+                "uid": 0,
+                "user": "",
+                "cgroup": "/system.slice/demo.service",
+                "process": "demo",
+                "pids": [100],
+                "ports": [51413],
+                "tx_bytes": 6000,
+                "rx_bytes": 600,
+                "tx_lan_bytes": 5000,
+                "tx_wan_bytes": 1000,
+                "rx_lan_bytes": 500,
+                "rx_wan_bytes": 100,
+                "conns": 3,
+            }
+        ])
+        data = self.get("/api/services?iface=eth0&window=3600")
+        self.assertEqual(data["iface"], "eth0")
+        self.assertTrue(data["owner_supported"])
+        self.assertEqual(data["live"][0]["label"], "demo")
+        self.assertGreater(data["live_tx_bps"], 0)
+        self.assertGreater(data["iface_tx_bps"], 0)
+        self.assertIsNotNone(data["live_coverage"])
+        self.assertTrue(data["range"])
+        self.assertEqual(data["range"][0]["label"], "demo")
+        self.assertGreater(data["range_attributed_tx_bytes"], 0)
+        self.assertGreater(data["range_total_tx_bytes"], 0)
+        self.assertIsNotNone(data["range_coverage"])
+        self.assertNotIn("token", data)
+        # 鉴权仍然生效
+        req = urllib.request.Request(self.base + "/app/netmeter/api/services")
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=10)
+        self.assertEqual(ctx.exception.code, 401)
 
     def test_static_traversal(self):
         with self.assertRaises(urllib.error.HTTPError) as ctx:

@@ -44,6 +44,36 @@ class StubSampler:
                 }
                 for i in range(10)
             ],
+            "services": [
+                {
+                    "service_key": "cg:0:/system.slice/demo.service",
+                    "label": "demo",
+                    "uid": 0,
+                    "user": "",
+                    "cgroup": "/system.slice/demo.service",
+                    "process": "",
+                    "pids": [],
+                    "ports": [51413],
+                    "tx_bytes": 128000,
+                    "rx_bytes": 2400,
+                    "tx_lan_bytes": 8000,
+                    "tx_wan_bytes": 120000,
+                    "rx_lan_bytes": 400,
+                    "rx_wan_bytes": 2000,
+                    "tx_bps": 64000.0,
+                    "rx_bps": 1200.0,
+                    "tx_lan_bps": 4000.0,
+                    "tx_wan_bps": 60000.0,
+                    "rx_lan_bps": 200.0,
+                    "rx_wan_bps": 1000.0,
+                    "conns": 3,
+                    "peers": 12,
+                    "peers_lan": 2,
+                    "peers_wan": 10,
+                }
+            ],
+            "service_owner_supported": True,
+            "service_unowned_conns": 0,
             "ports": [
                 {
                     "port": 51413,

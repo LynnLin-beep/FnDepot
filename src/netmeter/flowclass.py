@@ -42,6 +42,8 @@ def classify_peer(value, lan_peers=None, lan_networks=None) -> str:
         addr = ip_address(text)
     except ValueError:
         return "unknown"
+    if getattr(addr, "ipv4_mapped", None) is not None:
+        addr = addr.ipv4_mapped
 
     if lan_peers and text in lan_peers:
         return "lan"

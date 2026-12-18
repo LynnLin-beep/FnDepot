@@ -104,6 +104,7 @@ class App:
             "collecting": bool(last and time.time() - last < max(30, interval * 4)),
             "last_sample_ts": last,
             "class_available": snap.get("class_available", False),
+            "services_supported": bool(snap.get("service_owner_supported")),
             "iface": snap.get("iface"),
             "interfaces": interfaces,
             "data_dir": str(self.cfg.dir),
@@ -214,6 +215,45 @@ class App:
             "peers": snap.get("peers"),
             "ss_error": snap.get("ss_error"),
             "range": self.store.ports_range(now - window, now + 60, 80),
+        }
+
+    def services(self, iface: str, window: int) -> dict:
+        now = int(time.time())
+        window = max(60, min(30 * 86400, int(window)))
+        start = now - window
+        end = now + 60
+        snap = self.sampler.snapshot(iface)
+        live = snap.get("services") or []
+        latest = snap.get("latest") or {}
+        iface_tx_bps = float(latest.get("tx_bps") or 0)
+        live_tx_bps = sum(float(row.get("tx_bps") or 0) for row in live)
+        live_coverage = (live_tx_bps / iface_tx_bps) if iface_tx_bps > 0 else None
+        if live_coverage is not None:
+            live_coverage = min(1.0, max(0.0, live_coverage))
+        range_rows = self.store.service_totals(iface, start, end, 60)
+        attributed = self.store.service_traffic(iface, start, end)
+        totals = self.store.totals(iface, start, end)
+        range_total_tx = int(totals.get("tx_bytes") or 0)
+        range_attr_tx = int(attributed.get("tx_bytes") or 0)
+        range_coverage = (range_attr_tx / range_total_tx) if range_total_tx > 0 else None
+        if range_coverage is not None:
+            range_coverage = min(1.0, max(0.0, range_coverage))
+        return {
+            "iface": iface,
+            "window": window,
+            "start": start,
+            "end": now,
+            "live": live,
+            "live_tx_bps": live_tx_bps,
+            "iface_tx_bps": iface_tx_bps,
+            "live_coverage": live_coverage,
+            "range": range_rows,
+            "range_attributed_tx_bytes": range_attr_tx,
+            "range_total_tx_bytes": range_total_tx,
+            "range_coverage": range_coverage,
+            "owner_supported": bool(snap.get("service_owner_supported")),
+            "unowned_conns": int(snap.get("service_unowned_conns") or 0),
+            "ss_error": snap.get("ss_error"),
         }
 
     def port_lookup(self, port: int, start: int, end: int) -> dict:
@@ -454,15 +494,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         query = self._query()
+        base_href = "/"
 
-        if path == APP_PREFIX:
-            location = APP_PREFIX + "/" + (("?" + parsed.query) if parsed.query else "")
-            self.send_response(302)
-            self.send_header("Location", location)
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
-        if path.startswith(APP_PREFIX + "/"):
+        # 统一网关下始终以 /app/netmeter/ 为基准，即使入口地址没有尾斜杠，
+        # 也让 static/app.js、样式等相对资源解析到网关前缀内。直接返回页面，
+        # 不依赖 302 跳转（部分手机 WebView/网关不会按预期跟随）。
+        if path == APP_PREFIX or path.startswith(APP_PREFIX + "/"):
+            base_href = APP_PREFIX + "/"
+        if path == APP_PREFIX or path == APP_PREFIX + "/":
+            path = "/"
+        elif path.startswith(APP_PREFIX + "/"):
             path = path[len(APP_PREFIX):] or "/"
 
         if path == "/api/health":
@@ -494,7 +535,7 @@ class Handler(BaseHTTPRequestHandler):
                     "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
                     % quote(token, safe="")
                 )
-            self._serve_static("index.html", extra)
+            self._serve_static("index.html", extra, base_href=base_href)
             return
         if path.startswith("/static/"):
             self._serve_static(path[len("/static/"):])
@@ -549,6 +590,15 @@ class Handler(BaseHTTPRequestHandler):
                 app.ports(
                     app.iface(query.get("iface")),
                     int(window) if window.isdigit() else 3600,
+                )
+            )
+            return
+        if path == "/api/services":
+            window = query.get("window", "86400")
+            self.send_json(
+                app.services(
+                    app.iface(query.get("iface")),
+                    int(window) if window.isdigit() else 86400,
                 )
             )
             return
@@ -699,7 +749,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error_json(404, "未知接口: %s" % path)
 
     # ----------------------------------------------------------------- static
-    def _serve_static(self, rel: str, extra=None) -> None:
+    def _serve_static(self, rel: str, extra=None, base_href: str = "/") -> None:
         rel = rel.split("?", 1)[0]
         try:
             target = (STATIC_DIR / rel).resolve()
@@ -717,6 +767,8 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_error_json(500, "读取文件失败")
             return
+        if target.name == "index.html":
+            body = body.replace(b"__BASE_HREF__", str(base_href).encode("utf-8"))
         self._send(200, body, ctype, extra)
 
 

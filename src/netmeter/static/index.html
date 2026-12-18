@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<base href="__BASE_HREF__">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>流量哨兵 · NetMeter</title>
 <meta name="description" content="网卡与端口实时速率、区间流量统计、每日/每月汇总，以及 PCDN 封宽带风险自检。">
@@ -99,7 +100,7 @@
 
     <article class="panel risk-card" id="riskCard">
       <header class="panel-head">
-        <div><h2>PCDN 风险</h2><p id="riskMeta">优先按公网上行占比、总量、持续时长与并发连接估算；分类不足时给出公网下限与全量上限</p></div>
+        <div><h2>PCDN 风险</h2><p id="riskMeta">优先按公网上行占比、总量、持续时长与并发连接估算；未归因流量只计入风险上限，不混入公网主评分</p></div>
         <span class="conf-pill" id="riskConfidence">—</span>
       </header>
       <div class="gauge-row">
@@ -124,7 +125,7 @@
 
   <section class="panel flow-panel" aria-label="流量来源与去向">
     <header class="panel-head">
-      <div><h2>流量来源与去向</h2><p id="flowMeta">基于 TCP 对端地址分类；接口残余流量按接口角色估算归入公网/内网，不再默认计入未识别。</p></div>
+      <div><h2>流量来源与去向</h2><p id="flowMeta">基于 TCP 对端实测归类；网卡总量与已识别分类的差额保留为“未归因”，不猜测成公网。</p></div>
       <span class="conf-pill" id="flowCoverage">—</span>
     </header>
     <div class="flow-grid">
@@ -150,6 +151,7 @@
     <button class="tab" data-tab="daily">日汇总</button>
     <button class="tab" data-tab="monthly">月汇总</button>
     <button class="tab" data-tab="ports">端口排行</button>
+    <button class="tab" data-tab="services">上传来源</button>
     <button class="tab" data-tab="risk">风险评估</button>
     <button class="tab" data-tab="settings">设置</button>
   </nav>
@@ -185,7 +187,7 @@
       <div class="stat"><span>上行占比</span><strong id="rangeRatio">—</strong><small id="rangeRatioSub">—</small><small id="rangeRatioSplit">—</small></div>
       <div class="stat"><span>峰值上行</span><strong id="rangePeak">—</strong><small id="rangePeakSub">—</small></div>
     </div>
-    <p class="class-note" id="classNote">总量取自物理网卡计数器；残余流量按接口角色估算归类，只有无法确定角色的接口才显示未识别。</p>
+    <p class="class-note" id="classNote">总量取自物理网卡计数器；TCP 对端只按实测归类，剩余流量保留为未归因，不再按接口角色猜成公网或内网。</p>
 
     <article class="panel">
       <header class="panel-head">
@@ -361,6 +363,33 @@
         </div>
       </header>
       <div class="chart-wrap"><canvas id="portChart"></canvas></div>
+    </article>
+  </section>
+
+  <!-- ============================ 上传来源 ============================ -->
+  <section class="tab-panel" id="tab-services">
+    <div class="stat-row" id="serviceStats">
+      <div class="stat"><span>当前已归因上传</span><strong id="serviceLiveTx">—</strong><small id="serviceLiveShare">—</small></div>
+      <div class="stat"><span>当前网卡上传总量</span><strong id="serviceIfaceTx">—</strong><small id="serviceUnattributed">—</small></div>
+      <div class="stat"><span>区间已归因上传</span><strong id="serviceRangeTx">—</strong><small id="serviceRangeShare">—</small></div>
+      <div class="stat"><span>归属依据</span><strong id="serviceOwnerState">—</strong><small>UID / cgroup / PID</small></div>
+    </div>
+    <article class="panel">
+      <header class="panel-head">
+        <div><h2>上传来源排行</h2><p id="servicesMeta">按 TCP established socket 的服务归属汇总当前速率与区间累计</p></div>
+        <div class="segmented tiny" id="servicesRange" role="group" aria-label="上传来源区间">
+          <button data-window="3600" type="button">1 小时</button>
+          <button data-window="86400" class="active" type="button">24 小时</button>
+          <button data-window="604800" type="button">7 天</button>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="data-table" id="servicesTable">
+          <thead><tr><th>软件 / 服务</th><th class="num">当前上传</th><th class="num">当前下载</th><th class="num">公网↑</th><th class="num">内网↑</th><th class="num">连接</th><th>本地端口</th><th class="num">区间上传</th><th class="num">区间下载</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="toolbar-note" id="serviceNote">正在读取服务归属…</p>
     </article>
   </section>
 
