@@ -686,7 +686,7 @@ class Handler(BaseHTTPRequestHandler):
             token = str(self.app.cfg.get("token") or "")
             if token and given and hmac.compare_digest(given, token):
                 with self.app.login_lock:
-                    self.app.login_failures.pop(self.client_address[0], None)
+                    self.app.login_failures.pop(self._client_key(), None)
                 self.send_json({"ok": True}, extra={
                     "Set-Cookie": "netmeter_token=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000"
                     % quote(token, safe="")

@@ -4,7 +4,7 @@
 
 | 应用 | 当前版本 | 分类 | 端口 | 安装包 | 详情 |
 | --- | --- | --- | --- | --- | --- |
-| **流量哨兵 · NetMeter** | 1.4.9 | 系统工具 | 18473 | [netmeter-1.4.9.fpk](netmeter/fpk/netmeter-1.4.9.fpk) | [README](netmeter/README.md) |
+| **流量哨兵 · NetMeter** | 1.4.10 | 系统工具 | 18473 | [netmeter-1.4.10.fpk](netmeter/fpk/netmeter-1.4.10.fpk) | [README](netmeter/README.md) |
 | **日摊 · 生活成本账本** | 1.2.2 | 生活服务 | 8897 | [dailycost-1.2.2.fpk](dailycost/fpk/dailycost-1.2.2.fpk) | [README](dailycost/README.md) |
 
 > NetMeter 看网卡/端口流量与 PCDN 风险；日摊把一次性支出摊到每天，算日均成本、电费与回本进度。
@@ -39,6 +39,7 @@ https://github.com/LynnLin-beep/FnDepot
 
 ## 版本说明
 
+- **1.4.10**：修复统一网关入口用访问令牌登录时返回 HTTP 500（x86 / ARM 均受影响）：登录成功后清理失败次数时直接读取 Unix Socket 的空客户端地址，触发 `IndexError`；现统一通过兼容 TCP 与 Unix Socket 的客户端键处理。网关登录、Cookie 鉴权与业务接口均已验证。
 - **1.4.9**：新增「上传来源」，按 `ss` 的 UID / cgroup / 进程归属列出正在占用上传的软件或服务，并保存区间排行；修复内网中转（局域网观影、Docker/短连接等）被按接口角色摊成公网——实测分类之外的流量保留为未归因，不再猜成公网；修复飞牛手机 App 打开一直“连接中…”（`/app/netmeter` 直接返回带固定 base 的页面，请求增加超时与错误提示）。
 - **1.4.8**：接入飞牛统一网关（Unix Socket `/app/netmeter`），桌面窗口/手机 App 走同源网关，保留独立 HTTP 端口；修复 HTTPS 飞牛窗口嵌 HTTP 端口打不开。
 - **1.4.7**：修复电视/WebView 登录后 Cookie 被拦截导致访问密码正确也无法进入（登录后用 X-Auth-Token 继续鉴权）；内网识别加入本地网段与邻居表，修正全局 IPv6 影视流量误判公网。
@@ -111,7 +112,7 @@ python3 -m netmeter export --granularity day      # 导出 CSV 到 stdout
 
 ## 安装到飞牛 fnOS
 
-安装包：`netmeter/fpk/netmeter-1.4.9.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，独立 HTTP 端口 **18473**）。
+安装包：`netmeter/fpk/netmeter-1.4.10.fpk`（应用名 `netmeter`，桌面入口「流量哨兵」，独立 HTTP 端口 **18473**）。
 
 桌面/手机 App 窗口走飞牛统一网关 `/app/netmeter`（Unix Socket `target/app.sock`）；独立浏览器访问仍可用 `http://<NAS-IP>:18473/`。
 
@@ -418,9 +419,9 @@ FnDepot/
 TZ=UTC PYTHONPATH=src:. python3 -m unittest discover -s tests -t . -v
 ```
 
-当前共 **105 项**（`TZ=UTC`），覆盖：`/proc/net/dev` 与路由解析、公网/内网分类、ss 解析与端口差聚合、
+当前共 **109 项**（`TZ=UTC`），覆盖：`/proc/net/dev` 与路由解析、公网/内网分类、ss 解析与端口差聚合、
 SQLite 聚合/区间/日/月/保留策略与 v1.0 旧库迁移、风险模型边界/单调性/公网口径与回退、
-全部 HTTP 接口（含鉴权、CSV、路径穿越）、前端 id/接口引用一致性、fpk 结构。
+全部 HTTP 接口（含鉴权、CSV、路径穿越）、Unix Socket 网关登录与业务流程、前端 id/接口引用一致性、fpk 结构。
 
 日摊另有 **125 项 Python 测试 + 前端一致性向量**，见 [dailycost/README.md](dailycost/README.md) 与 [dev/README.md](dev/README.md)。
 
@@ -448,7 +449,7 @@ SQLite 聚合/区间/日/月/保留策略与 v1.0 旧库迁移、风险模型边
 | 曲线不更新 | 采样线程异常会写入日志；「设置」里确认采样间隔未被设为 0 |
 | 日/月汇总为空 | 数据从安装当天开始累计，首日只有当天数据 |
 | 公网/内网全显示“未识别” | 确认 `ss` 可用（`netmeter doctor`）；若 PCDN 在 Docker bridge 中运行，可改为 host 网络以获得准确分类 |
-| 手机 App 打开一直“连接中…” | 确认已升级到 1.4.9 并重启应用；入口 `/app/netmeter` 现在直接返回带固定 base 的页面。仍异常时查看服务日志，并确认网关 socket `target/app.sock` 存在且可访问 |
+| 手机 App 打开一直“连接中…” | 确认已升级到 1.4.10 并重启应用；入口 `/app/netmeter` 现在直接返回带固定 base 的页面。仍异常时查看服务日志，并确认网关 socket `target/app.sock` 存在且可访问 |
 | 上传来源为空或覆盖率低 | 确认 `ss -tiniepH` 可输出 `uid:` / `cgroup:`；UDP、短连接、Docker 独立网络命名空间不会进入归属列表，会保留在网卡“未归因”中 |
 
 ## 许可

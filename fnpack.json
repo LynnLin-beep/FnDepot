@@ -25,6 +25,18 @@
       "icon_url": "./netmeter/ICON_256.PNG",
       "readme_url": "./netmeter/README.md",
       "releases": {
+        "1.4.10": {
+          "changelog": "修复统一网关入口访问令牌登录在 x86/ARM 返回 HTTP 500：登录成功后清理失败次数时直接读取 Unix Socket 的空 client_address 触发 IndexError；现统一使用兼容 TCP 与 Unix Socket 的客户端键，网关登录、Cookie 鉴权与业务接口恢复正常。",
+          "updated_at": "2026-12-19T21:24:05+08:00",
+          "os_min_version": "1.2.1200",
+          "packages": {
+            "all": {
+              "download_url": "./netmeter/fpk/netmeter-1.4.10.fpk",
+              "sha256": "16f0b334a35918ea426fd8be76e9f440b4af261f898cf542a067cc1d11a689d9",
+              "size": 159953
+            }
+          }
+        },
         "1.4.9": {
           "changelog": "新增上传来源：按 ss 的 UID/cgroup/进程归属列出正在占用上传的软件或服务并保存区间排行；修复内网中转/局域网观影流量被按接口角色摊成公网（实测之外的流量保留为未归因，不再猜成公网，风险只把未归因计入上限）；修复飞牛手机 App 打开一直连接中（/app/netmeter 直接返回固定 base 页面，接口请求增加超时与错误提示）。",
           "updated_at": "2026-12-18T08:02:31+08:00",
